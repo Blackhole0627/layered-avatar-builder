@@ -1,0 +1,136 @@
+// Scans the layer PNGs and builds client/public/assets/manifest.json.
+// Naming convention (agreed with the client):
+//   categoria_pieza_color.png        e.g. cabello_largo_negro.png
+//   categoria_pieza.png              piece without color variants, e.g. fondo_playa.png
+//   categoria_pieza_color__parte.png extra part with its own depth, e.g. cabello_largo_negro__atras.png
+// For categories with "colorFrom" (e.g. cuerpo uses piel) the color token is the color id of that group (tono1, tono2...).
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
+import sharp from 'sharp';
+
+const config = JSON.parse(await readFile('assets.config.json', 'utf8'));
+const warnings = [];
+
+const pretty = (token) => {
+  const s = token.replace(/[-_]+/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const naturalSort = (a, b) => a.localeCompare(b, 'es', { numeric: true });
+
+const catById = new Map(config.categories.map((c) => [c.id, c]));
+const files = (await readdir(config.layersDir)).filter((f) => f.toLowerCase().endsWith('.png')).sort(naturalSort);
+if (files.length === 0) throw new Error(`no PNG files in ${config.layersDir}`);
+
+let canvas = null;
+const pieces = new Map(); // categoryId -> Map(pieceId -> Map(colorKey -> {layers, bbox}))
+
+for (const file of files) {
+  const base = file.slice(0, -4).toLowerCase();
+  const [main, part] = base.split('__');
+  const [catId, pieceId, color = null, ...rest] = main.split('_');
+  const cat = catById.get(catId);
+  if (!cat || cat.kind === 'color' || !pieceId || rest.length) {
+    warnings.push(`ignored ${file} (unknown category or bad name)`);
+    continue;
+  }
+
+  const path = join(config.layersDir, file);
+  const meta = await sharp(path).metadata();
+  if (!canvas) canvas = { width: meta.width, height: meta.height };
+  else if (meta.width !== canvas.width || meta.height !== canvas.height) {
+    warnings.push(`${file} is ${meta.width}x${meta.height}, expected ${canvas.width}x${canvas.height}`);
+  }
+
+  if (cat.colorFrom) {
+    const group = config.colorGroups[catById.get(cat.colorFrom)?.colorGroup];
+    if (!group?.colors[color]) warnings.push(`${file}: color "${color}" is not in group ${cat.colorFrom}`);
+  }
+
+  const z = part ? (cat.parts?.[part] ?? cat.z - 1) : cat.z;
+  if (part && cat.parts?.[part] === undefined) warnings.push(`${file}: part "${part}" has no depth in config, using ${z}`);
+
+  const byPiece = pieces.get(catId) ?? new Map();
+  const byColor = byPiece.get(pieceId) ?? new Map();
+  const key = color ?? '';
+  const variant = byColor.get(key) ?? { color, layers: [], bbox: null };
+  variant.layers.push({ src: posix.join('assets/layers', file), z });
+
+  if (!part) {
+    try {
+      const { info } = await sharp(path).trim().toBuffer({ resolveWithObject: true });
+      variant.bbox = { x: -(info.trimOffsetLeft ?? 0), y: -(info.trimOffsetTop ?? 0), w: info.width, h: info.height };
+    } catch {
+      variant.bbox = { x: 0, y: 0, w: meta.width, h: meta.height };
+    }
+  }
+
+  byColor.set(key, variant);
+  byPiece.set(pieceId, byColor);
+  pieces.set(catId, byPiece);
+}
+
+const colorDef = (id) => {
+  const hex = config.swatches[id] ?? '#cccccc';
+  if (!config.swatches[id]) warnings.push(`color "${id}" has no swatch in config, using grey`);
+  return { id, label: pretty(id), hex };
+};
+
+const categories = [];
+for (const cat of config.categories) {
+  if (cat.kind === 'color') {
+    const group = config.colorGroups[cat.colorGroup];
+    categories.push({
+      id: cat.id,
+      label: cat.label,
+      stage: cat.stage,
+      kind: 'color',
+      required: true,
+      options: [],
+      colors: Object.entries(group.colors).map(([id, c]) => ({ id, label: c.label ?? pretty(id), hex: c.hex })),
+    });
+    continue;
+  }
+
+  const byPiece = pieces.get(cat.id);
+  if (!byPiece) {
+    warnings.push(`category "${cat.id}" has no PNG files`);
+    continue;
+  }
+  const options = [...byPiece.entries()].map(([id, byColor]) => {
+    const variants = [...byColor.values()].sort((a, b) => naturalSort(a.color ?? '', b.color ?? ''));
+    for (const v of variants) {
+      v.layers.sort((a, b) => a.z - b.z);
+      if (!v.bbox) {
+        warnings.push(`${cat.id}_${id}_${v.color}: only extra parts, no main layer`);
+        v.bbox = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+      }
+    }
+    return { id, label: pretty(id), variants };
+  });
+
+  const ownColors = cat.colorFrom
+    ? []
+    : [...new Set(options.flatMap((o) => o.variants.map((v) => v.color)).filter(Boolean))].sort(naturalSort).map(colorDef);
+
+  categories.push({
+    id: cat.id,
+    label: cat.label,
+    stage: cat.stage,
+    kind: 'layer',
+    colorFrom: cat.colorFrom,
+    required: Boolean(cat.required),
+    options,
+    colors: ownColors,
+  });
+}
+
+const manifest = {
+  version: 1,
+  canvas,
+  stages: [...new Set(categories.map((c) => c.stage))].sort((a, b) => a - b),
+  categories,
+};
+
+await writeFile(config.manifestOut, JSON.stringify(manifest, null, 2));
+console.log(`manifest: ${categories.length} categories, ${files.length} files, canvas ${canvas.width}x${canvas.height}`);
+for (const w of warnings) console.warn(`warning: ${w}`);

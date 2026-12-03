@@ -1,0 +1,35 @@
+{
+  "layersDir": "client/public/assets/layers",
+  "manifestOut": "client/public/assets/manifest.json",
+  "colorGroups": {
+    "piel": {
+      "label": "Tono de piel",
+      "colors": {
+        "tono1": { "hex": "#f3d5c0", "label": "Tono 1" },
+        "tono2": { "hex": "#e0ac8a", "label": "Tono 2" },
+        "tono3": { "hex": "#b57a55", "label": "Tono 3" },
+        "tono4": { "hex": "#7a4a2e", "label": "Tono 4" }
+      }
+    }
+  },
+  "swatches": {
+    "negro": "#262626",
+    "castano": "#6b4226",
+    "rubio": "#e2c06b",
+    "rojo": "#b5442c",
+    "cafe": "#5a3a22",
+    "verde": "#3d8a4f",
+    "azul": "#3b6fb6",
+    "gris": "#8a8a8a"
+  },
+  "categories": [
+    { "id": "piel", "label": "Piel", "kind": "color", "colorGroup": "piel", "stage": 1 },
+    { "id": "cuerpo", "label": "Cuerpo", "z": 20, "stage": 1, "colorFrom": "piel", "required": true },
+    { "id": "cara", "label": "Cara", "z": 30, "stage": 1, "colorFrom": "piel", "required": true },
+    { "id": "ojos", "label": "Ojos", "z": 40, "stage": 1, "required": true },
+    { "id": "ropa", "label": "Ropa", "z": 50, "stage": 2, "required": true },
+    { "id": "cabello", "label": "Cabello", "z": 60, "stage": 2, "required": false, "parts": { "atras": 10 } },
+    { "id": "accesorio", "label": "Accesorios", "z": 70, "stage": 3, "required": false },
+    { "id": "fondo", "label": "Entorno", "z": 0, "stage": 3, "required": false }
+  ]
+}
