@@ -112,12 +112,15 @@ for (const cat of config.categories) {
     ? []
     : [...new Set(options.flatMap((o) => o.variants.map((v) => v.color)).filter(Boolean))].sort(naturalSort).map(colorDef);
 
+  if (cat.default && !options.some((o) => o.id === cat.default)) warnings.push(`category "${cat.id}": default "${cat.default}" not found`);
+
   categories.push({
     id: cat.id,
     label: cat.label,
     stage: cat.stage,
     kind: 'layer',
     colorFrom: cat.colorFrom,
+    defaultOption: options.some((o) => o.id === cat.default) ? cat.default : undefined,
     required: Boolean(cat.required),
     options,
     colors: ownColors,

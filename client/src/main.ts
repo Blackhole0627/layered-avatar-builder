@@ -1,7 +1,7 @@
 import './style.css';
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage } from './renderer';
-import type { AvatarState, Category, Manifest, Variant } from './types';
+import type { AvatarState, Category, Manifest, Option, Variant } from './types';
 
 const asset = (src: string) => import.meta.env.BASE_URL + src;
 
@@ -11,6 +11,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   if (text !== undefined) node.textContent = text;
   return node;
 };
+
+// Placeholder copy until the client sends the final texts for each stage.
+const STAGE_TITLES = ['Empecemos por lo básico', 'Ahora dale tu estilo', 'Los últimos detalles'];
 
 const mainLayer = (v: Variant) => v.layers.find((l) => !l.src.includes('__')) ?? v.layers[0];
 
@@ -38,17 +41,24 @@ async function boot(root: HTMLElement) {
 
   // layout
   const header = el('header', 'top');
-  const title = el('h1', 'title', 'Crea tu avatar');
-  const steps = el('ol', 'steps');
-  steps.setAttribute('aria-label', 'Etapas');
-  header.append(title, steps);
+  const eyebrow = el('p', 'eyebrow');
+  const title = el('h1', 'title');
+  const progress = el('div', 'progress');
+  progress.setAttribute('role', 'progressbar');
+  progress.setAttribute('aria-valuemin', '1');
+  progress.setAttribute('aria-valuemax', String(stages.length));
+  const bar = el('span', 'progress-bar');
+  progress.append(bar);
+  header.append(eyebrow, title, progress);
 
   const preview = el('section', 'preview');
+  const stageCard = el('div', 'stage-card');
   const canvas = el('canvas', 'avatar');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Vista previa de tu avatar');
-  canvas.style.aspectRatio = `${manifest.canvas.width} / ${manifest.canvas.height}`;
-  preview.append(canvas);
+  stageCard.style.aspectRatio = `${manifest.canvas.width} / ${manifest.canvas.height}`;
+  stageCard.append(canvas);
+  preview.append(stageCard);
 
   const editor = el('section', 'editor');
   const tabs = el('nav', 'tabs');
@@ -75,14 +85,14 @@ async function boot(root: HTMLElement) {
   };
 
   function renderSteps() {
-    steps.replaceChildren(
-      ...stages.map((_, i) => {
-        const li = el('li', i < stageIdx ? 'done' : i === stageIdx ? 'current' : '', String(i + 1));
-        if (i === stageIdx) li.setAttribute('aria-current', 'step');
-        return li;
-      }),
+    eyebrow.textContent = `Etapa ${stageIdx + 1} de ${stages.length}`;
+    title.textContent = STAGE_TITLES[stageIdx] ?? 'Crea tu avatar';
+    bar.style.width = `${((stageIdx + 1) / stages.length) * 100}%`;
+    progress.setAttribute('aria-valuenow', String(stageIdx + 1));
+    next.replaceChildren(
+      el('span', '', stageIdx < stages.length - 1 ? 'Continuar' : 'Terminar'),
+      el('span', 'arrow'),
     );
-    next.textContent = stageIdx < stages.length - 1 ? 'Continuar' : 'Terminar';
   }
 
   function renderTabs() {
@@ -104,9 +114,9 @@ async function boot(root: HTMLElement) {
     tabs.hidden = cats.length < 2;
   }
 
-  function swatchRow(cat: Category, big: boolean) {
+  function swatchRow(cat: Category, big: boolean, onPick: () => void) {
     const row = el('div', big ? 'swatches big' : 'swatches');
-    for (const c of cat.colors) {
+    const buttons = cat.colors.map((c) => {
       const b = el('button', 'swatch');
       b.type = 'button';
       b.style.setProperty('--swatch', c.hex);
@@ -116,13 +126,17 @@ async function boot(root: HTMLElement) {
       if (big) b.append(el('span', 'swatch-label', c.label));
       b.addEventListener('click', () => {
         state[cat.id].color = c.id;
+        buttons.forEach((x, i) => x.setAttribute('aria-pressed', String(cat.colors[i].id === c.id)));
         refresh();
-        renderPanel();
+        onPick();
       });
-      row.append(b);
-    }
+      return b;
+    });
+    row.append(...buttons);
     return row;
   }
+
+  const section = (label: string) => el('p', 'section-title', label);
 
   function renderPanel() {
     const cat = manifest.categories.find((c) => c.id === active);
@@ -130,11 +144,20 @@ async function boot(root: HTMLElement) {
     if (!cat) return;
 
     if (cat.kind === 'color') {
-      panel.append(el('p', 'hint', `Elige tu ${cat.label.toLowerCase()}`), swatchRow(cat, true));
+      panel.append(section(`Elige tu ${cat.label.toLowerCase()}`), swatchRow(cat, true, () => {}));
       return;
     }
 
-    if (cat.colors.length > 1) panel.append(swatchRow(cat, false));
+    const drawThumbs = () => {
+      const color = colorFor(cat, state);
+      for (const [thumb, o] of thumbs) {
+        const v = variantFor(o, color);
+        void drawThumb(thumb, asset(mainLayer(v).src), v.bbox);
+      }
+    };
+
+    if (cat.colors.length > 1) panel.append(section('Color'), swatchRow(cat, false, drawThumbs));
+    panel.append(section('Estilo'));
 
     const grid = el('div', 'grid');
     const buttons: HTMLButtonElement[] = [];
@@ -154,8 +177,7 @@ async function boot(root: HTMLElement) {
       buttons.push(b);
     }
 
-    const color = colorFor(cat, state);
-    const thumbs: Array<[HTMLCanvasElement, Variant]> = [];
+    const thumbs: Array<[HTMLCanvasElement, Option]> = [];
     for (const o of cat.options) {
       const b = el('button', 'option');
       b.type = 'button';
@@ -166,14 +188,12 @@ async function boot(root: HTMLElement) {
       b.append(thumb, el('span', 'option-label', o.label));
       b.addEventListener('click', () => select(o.id));
       buttons.push(b);
-      thumbs.push([thumb, variantFor(o, color)]);
+      thumbs.push([thumb, o]);
     }
 
     grid.append(...buttons);
     panel.append(grid);
-    requestAnimationFrame(() => {
-      for (const [thumb, v] of thumbs) void drawThumb(thumb, asset(mainLayer(v).src), v.bbox);
-    });
+    requestAnimationFrame(drawThumbs);
   }
 
   function goToStage(idx: number) {
@@ -196,7 +216,7 @@ async function boot(root: HTMLElement) {
     }
     // Step 4 will save the final PNG and hand control back to the survey platform here.
     next.disabled = true;
-    next.textContent = 'Avatar listo';
+    next.replaceChildren(el('span', '', 'Avatar listo'));
   });
 
   goToStage(stageIdx);

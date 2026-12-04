@@ -4,7 +4,7 @@ export function defaultState(manifest: Manifest): AvatarState {
   const state: AvatarState = {};
   for (const cat of manifest.categories) {
     state[cat.id] = {
-      option: cat.kind === 'layer' && cat.required ? (cat.options[0]?.id ?? null) : null,
+      option: cat.kind === 'layer' && cat.required ? (cat.defaultOption ?? cat.options[0]?.id ?? null) : null,
       color: cat.colors[0]?.id ?? null,
     };
   }

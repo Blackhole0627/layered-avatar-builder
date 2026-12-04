@@ -24,6 +24,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 export class AvatarCanvas {
   private token = 0;
   private last: LayerRef[] = [];
+  private drawn = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -43,10 +44,8 @@ export class AvatarCanvas {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const width = Math.max(1, Math.round(rect.width * dpr));
     const height = Math.max(1, Math.round(rect.height * dpr));
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width;
-      this.canvas.height = height;
-    }
+
+    const resized = this.canvas.width !== width || this.canvas.height !== height;
 
     // fit the artwork inside the box (never stretched), centered
     const scale = Math.min(width / this.art.width, height / this.art.height);
@@ -55,11 +54,47 @@ export class AvatarCanvas {
     const x = (width - w) / 2;
     const y = (height - h) / 2;
 
+    const next = document.createElement('canvas');
+    next.width = width;
+    next.height = height;
+    const nctx = next.getContext('2d');
+    if (!nctx) return;
+    nctx.imageSmoothingQuality = 'high';
+    for (const img of images) if (img) nctx.drawImage(img, x, y, w, h);
+
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, width, height);
-    ctx.imageSmoothingQuality = 'high';
-    for (const img of images) if (img) ctx.drawImage(img, x, y, w, h);
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (resized || !this.drawn || reduceMotion) {
+      if (resized) {
+        this.canvas.width = width;
+        this.canvas.height = height;
+      }
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(next, 0, 0);
+      this.drawn = true;
+      return;
+    }
+
+    // short crossfade from the current frame to the new one
+    const prev = document.createElement('canvas');
+    prev.width = width;
+    prev.height = height;
+    prev.getContext('2d')?.drawImage(this.canvas, 0, 0);
+    const start = performance.now();
+    const step = (now: number) => {
+      if (token !== this.token) return;
+      const t = Math.min(1, (now - start) / 160);
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalAlpha = 1 - t;
+      ctx.drawImage(prev, 0, 0);
+      ctx.globalAlpha = t;
+      ctx.drawImage(next, 0, 0);
+      ctx.globalAlpha = 1;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 }
 

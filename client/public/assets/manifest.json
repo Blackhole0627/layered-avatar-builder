@@ -46,6 +46,7 @@
       "stage": 1,
       "kind": "layer",
       "colorFrom": "piel",
+      "defaultOption": "medio",
       "required": true,
       "options": [
         {

@@ -24,7 +24,7 @@
   },
   "categories": [
     { "id": "piel", "label": "Piel", "kind": "color", "colorGroup": "piel", "stage": 1 },
-    { "id": "cuerpo", "label": "Cuerpo", "z": 20, "stage": 1, "colorFrom": "piel", "required": true },
+    { "id": "cuerpo", "label": "Cuerpo", "z": 20, "stage": 1, "colorFrom": "piel", "required": true, "default": "medio" },
     { "id": "cara", "label": "Cara", "z": 30, "stage": 1, "colorFrom": "piel", "required": true },
     { "id": "ojos", "label": "Ojos", "z": 40, "stage": 1, "required": true },
     { "id": "ropa", "label": "Ropa", "z": 50, "stage": 2, "required": true },

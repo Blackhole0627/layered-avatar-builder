@@ -34,6 +34,7 @@ export interface Category {
   stage: number;
   kind: 'color' | 'layer';
   colorFrom?: string;
+  defaultOption?: string;
   required: boolean;
   options: Option[];
   colors: ColorDef[];
