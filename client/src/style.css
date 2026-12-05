@@ -1,23 +1,23 @@
-/* Theme tokens. Replace these with the diagnostic's visual guide (colors, font, logo). */
+/* Theme tokens, aligned with the host platform (navy, light blue panels, Noto Sans). */
 :root {
-  --bg: #f4f1ec;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #faf8f5;
-  --text: #1d2433;
-  --muted: #6b7280;
-  --line: #e7e2da;
-  --accent: #2d5be3;
-  --accent-soft: #e8eefc;
+  --surface-2: #f5f9fc;
+  --text: #000f47;
+  --muted: #5b6787;
+  --line: #dee2e6;
+  --accent: #000f47;
+  --accent-soft: #ceecff;
   --accent-text: #ffffff;
-  --stage-a: #fdf3e7;
-  --stage-b: #e9f0fb;
-  --radius: 18px;
-  --radius-sm: 12px;
-  --shadow: 0 1px 2px rgb(29 36 51 / 0.06), 0 8px 24px rgb(29 36 51 / 0.08);
-  --font: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --stage-a: #eef8ff;
+  --stage-b: #ceecff;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-btn: 4px;
+  --shadow: 0 1px 2px rgb(0 15 71 / 0.06), 0 6px 18px rgb(0 15 71 / 0.08);
+  --font: 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
 }
-
 * {
   box-sizing: border-box;
 }
@@ -70,7 +70,7 @@ button:focus-visible {
   margin: 2px 0 10px;
   font-size: 1.35rem;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .progress {
@@ -116,8 +116,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border-radius: 24px 24px 0 0;
-  box-shadow: 0 -6px 24px rgb(29 36 51 / 0.06);
+  border-top: 1px solid var(--line);
 }
 
 .tabs {
@@ -137,10 +136,10 @@ button:focus-visible {
   min-height: 42px;
   padding: 8px 18px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--muted);
   transition: background 0.15s, color 0.15s;
 }
@@ -240,6 +239,11 @@ button:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
+.option[aria-pressed='true'] .thumb,
+.option[aria-pressed='true'] .none-icon {
+  background-color: #eef8ff;
+}
+
 .option[aria-pressed='true']::after {
   content: '';
   position: absolute;
@@ -289,12 +293,12 @@ button:focus-visible {
   width: 100%;
   min-height: 54px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   background: var(--accent);
   color: var(--accent-text);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 1.05rem;
-  box-shadow: 0 6px 16px rgb(45 91 227 / 0.28);
+  box-shadow: none;
   transition: transform 0.12s, opacity 0.12s;
 }
 
@@ -355,11 +359,13 @@ button:focus-visible {
   }
 
   .editor {
+    border: 1px solid var(--line);
+    border-bottom: 0;
     border-radius: var(--radius) var(--radius) 0 0;
-    box-shadow: var(--shadow);
   }
 
   .actions {
+    border: 1px solid var(--line);
     border-radius: 0 0 var(--radius) var(--radius);
   }
 }
