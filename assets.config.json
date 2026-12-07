@@ -22,14 +22,27 @@
     "azul": "#3b6fb6",
     "gris": "#8a8a8a"
   },
+  "import": {
+    "files": {
+      "Cuerpo/cuerpo01_base": "cuerpo_base",
+      "Cuerpo/ropa interior": "cuerpo_base__interior",
+      "Cuerpo/mano": "cuerpo_base__mano",
+      "Cuerpo/pupilas 01": "ojos_1__pupilas"
+    },
+    "patterns": [
+      { "match": "Cuerpo/(ojos|cejas|nariz|boca|cabello)0*(\\d+)", "to": "$1_$2" },
+      { "match": "(top|bottom|calzado)/(.+)", "to": "$1_$2" }
+    ]
+  },
   "categories": [
-    { "id": "piel", "label": "Piel", "kind": "color", "colorGroup": "piel", "stage": 1 },
-    { "id": "cuerpo", "label": "Cuerpo", "z": 20, "stage": 1, "colorFrom": "piel", "required": true, "default": "medio" },
-    { "id": "cara", "label": "Cara", "z": 30, "stage": 1, "colorFrom": "piel", "required": true },
-    { "id": "ojos", "label": "Ojos", "z": 40, "stage": 1, "required": true },
-    { "id": "ropa", "label": "Ropa", "z": 50, "stage": 2, "required": true },
-    { "id": "cabello", "label": "Cabello", "z": 60, "stage": 2, "required": false, "parts": { "atras": 10 } },
-    { "id": "accesorio", "label": "Accesorios", "z": 70, "stage": 3, "required": false },
-    { "id": "fondo", "label": "Entorno", "z": 0, "stage": 3, "required": false }
+    { "id": "cuerpo", "label": "Cuerpo", "z": 10, "stage": 1, "required": true, "fixed": true, "parts": { "interior": 11, "mano": 90 } },
+    { "id": "ojos", "label": "Ojos", "z": 50, "stage": 1, "required": true, "fixed": true, "parts": { "pupilas": 51 } },
+    { "id": "cejas", "label": "Cejas", "z": 52, "stage": 1, "required": true },
+    { "id": "nariz", "label": "Nariz", "z": 53, "stage": 1, "required": true },
+    { "id": "boca", "label": "Boca", "z": 54, "stage": 1, "required": true },
+    { "id": "cabello", "label": "Cabello", "z": 60, "stage": 2, "required": true },
+    { "id": "top", "label": "Parte de arriba", "z": 40, "stage": 2, "required": true, "default": "playera" },
+    { "id": "bottom", "label": "Parte de abajo", "z": 30, "stage": 3, "required": true, "default": "jeans" },
+    { "id": "calzado", "label": "Calzado", "z": 20, "stage": 3, "required": true }
   ]
 }

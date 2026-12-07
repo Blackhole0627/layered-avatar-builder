@@ -36,7 +36,7 @@ async function boot(root: HTMLElement) {
   const stages = manifest.stages;
   let stageIdx = Math.max(0, stages.indexOf(Number(params.get('etapa'))));
   const state: AvatarState = defaultState(manifest);
-  const stageCats = () => manifest.categories.filter((c) => c.stage === stages[stageIdx]);
+  const stageCats = () => manifest.categories.filter((c) => c.stage === stages[stageIdx] && !c.fixed);
   let active = stageCats()[0]?.id ?? '';
 
   // layout

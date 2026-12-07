@@ -4,3 +4,7 @@ dist/
 *.txt
 .env*
 .vercel/
+
+# artwork belongs to the client, kept out of the public repo
+client/public/assets/layers/
+client/public/assets/manifest.json

@@ -34,6 +34,8 @@ export interface Category {
   stage: number;
   kind: 'color' | 'layer';
   colorFrom?: string;
+  /** Always drawn, never shown as a tab (e.g. the base body). */
+  fixed?: boolean;
   defaultOption?: string;
   required: boolean;
   options: Option[];

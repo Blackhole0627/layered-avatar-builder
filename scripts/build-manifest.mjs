@@ -12,6 +12,7 @@ const config = JSON.parse(await readFile('assets.config.json', 'utf8'));
 const warnings = [];
 
 const pretty = (token) => {
+  if (/^\d+$/.test(token)) return `Estilo ${Number(token)}`;
   const s = token.replace(/[-_]+/g, ' ').trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
@@ -120,6 +121,7 @@ for (const cat of config.categories) {
     stage: cat.stage,
     kind: 'layer',
     colorFrom: cat.colorFrom,
+    fixed: cat.fixed ? true : undefined,
     defaultOption: options.some((o) => o.id === cat.default) ? cat.default : undefined,
     required: Boolean(cat.required),
     options,
