@@ -69,6 +69,8 @@ export interface Question {
   image?: string;
   /** width / height of the answer images */
   imageRatio?: number;
+  /** the pictures already show the answer, so the text is visually hidden */
+  imageOnly?: boolean;
   options: TestOption[];
 }
 

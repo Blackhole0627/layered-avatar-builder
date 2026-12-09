@@ -58,6 +58,8 @@ async function publicTest() {
       text: q.text,
       image: imgSrc(`p${q.n}.webp`),
       imageRatio: ratio,
+      // the pictures already contain the answer text, so the text is only kept for screen readers
+      imageOnly: complete && q.imageOnly ? true : undefined,
       options: q.options.map((o, i) => ({ key: o.key, text: o.text, image: complete ? `assets/test/${names[i]}` : undefined })),
     });
   }

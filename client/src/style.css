@@ -504,6 +504,21 @@ a.primary {
   font-size: 0.78rem;
 }
 
+/* Pictures that already contain the answer: letter centered, text only for screen readers */
+.answers.image-only .answer {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
+.answers.image-only .answer-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .answers.has-images .answer-text {
   font-size: 0.9rem;
 }

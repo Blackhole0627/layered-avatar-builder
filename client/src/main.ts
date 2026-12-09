@@ -291,6 +291,7 @@ async function boot(root: HTMLElement) {
     }
     const list = el('div', q.options.some((o) => o.image) ? 'answers has-images' : 'answers');
     if (q.imageRatio) list.style.setProperty('--img-ratio', String(q.imageRatio));
+    if (q.imageOnly) list.classList.add('image-only');
     list.setAttribute('role', 'radiogroup');
     list.setAttribute('aria-labelledby', h.id);
     const buttons = q.options.map((o) => {
