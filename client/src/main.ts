@@ -290,6 +290,7 @@ async function boot(root: HTMLElement) {
       wrap.append(img);
     }
     const list = el('div', q.options.some((o) => o.image) ? 'answers has-images' : 'answers');
+    if (q.imageRatio) list.style.setProperty('--img-ratio', String(q.imageRatio));
     list.setAttribute('role', 'radiogroup');
     list.setAttribute('aria-labelledby', h.id);
     const buttons = q.options.map((o) => {
@@ -362,6 +363,12 @@ async function boot(root: HTMLElement) {
     const card = el('div', 'result');
     const emoji = el('div', 'result-emoji', p.emoji);
     emoji.setAttribute('aria-hidden', 'true');
+    let picture: HTMLImageElement | null = null;
+    if (p.image) {
+      picture = el('img', 'result-image');
+      picture.src = asset(p.image);
+      picture.alt = p.name;
+    }
     const sp = el('p', 'result-power');
     sp.append(el('strong', '', 'Superpoder: '), p.superpower);
 
@@ -374,7 +381,7 @@ async function boot(root: HTMLElement) {
 
     const buttons = el('div', 'result-actions');
     buttons.append(download, share);
-    card.append(emoji, el('p', 'result-label', 'Tu personalidad es'), el('h2', 'result-name', p.name), el('p', 'result-desc', p.description), sp, buttons);
+    card.append(picture ?? emoji, el('p', 'result-label', 'Tu personalidad es'), el('h2', 'result-name', p.name), el('p', 'result-desc', p.description), sp, buttons);
     panel.replaceChildren(card);
     panel.scrollTop = 0;
     back.hidden = true;

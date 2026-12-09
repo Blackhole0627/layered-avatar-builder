@@ -67,6 +67,8 @@ export interface Question {
   stage: number;
   text: string;
   image?: string;
+  /** width / height of the answer images */
+  imageRatio?: number;
   options: TestOption[];
 }
 
@@ -80,6 +82,7 @@ export interface Personality {
   name: string;
   description: string;
   superpower: string;
+  image?: string;
 }
 
 export interface StageProgress {

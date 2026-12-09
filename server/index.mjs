@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import sharp from 'sharp';
 import { cleanAvatar, renderAvatar } from './avatar.mjs';
 import { missingQuestions, scoreTest } from './scoring.mjs';
 
@@ -32,29 +33,43 @@ mkdirSync(DATA, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(DIST, 'assets/manifest.json'), 'utf8'));
 const test = JSON.parse(readFileSync(join(CONTENT, 'test.json'), 'utf8'));
 
-/** Questions without the scoring codes; answer images are attached when assets/test/p<n>_<key>.webp exists. */
-function publicTest() {
-  const dir = join(DIST, 'assets/test');
-  const images = new Set(existsSync(dir) ? readdirSync(dir) : []);
-  return {
-    questions: test.questions.map((q) => ({
+// Optional images in dist/assets/test: p<n>.webp (question), p<n>_<key>.webp (answer), r_<code>.webp (personality).
+const IMG_DIR = join(DIST, 'assets/test');
+const imageFiles = new Set(existsSync(IMG_DIR) ? readdirSync(IMG_DIR) : []);
+const imgSrc = (name) => (imageFiles.has(name) ? `assets/test/${name}` : undefined);
+
+/**
+ * Questions without the scoring codes. Answer images are used only when every answer of the
+ * question has one, and the question gets the aspect ratio of its images so nothing is cropped badly.
+ */
+async function publicTest() {
+  const questions = [];
+  for (const q of test.questions) {
+    const names = q.options.map((o) => `p${q.n}_${o.key}.webp`);
+    const complete = names.every((n) => imageFiles.has(n));
+    let ratio;
+    if (complete) {
+      const meta = await sharp(join(IMG_DIR, names[0])).metadata();
+      ratio = Math.round((meta.width / meta.height) * 1000) / 1000;
+    }
+    questions.push({
       n: q.n,
       stage: q.stage,
       text: q.text,
-      image: images.has(`p${q.n}.webp`) ? `assets/test/p${q.n}.webp` : undefined,
-      options: q.options.map((o) => ({
-        key: o.key,
-        text: o.text,
-        image: images.has(`p${q.n}_${o.key}.webp`) ? `assets/test/p${q.n}_${o.key}.webp` : undefined,
-      })),
-    })),
-  };
+      image: imgSrc(`p${q.n}.webp`),
+      imageRatio: ratio,
+      options: q.options.map((o, i) => ({ key: o.key, text: o.text, image: complete ? `assets/test/${names[i]}` : undefined })),
+    });
+  }
+  return { questions };
 }
-const PUBLIC_TEST = JSON.stringify(publicTest());
+const PUBLIC_TEST = JSON.stringify(await publicTest());
 
 const personality = (code) => {
   const p = test.personalities.find((x) => x.code === code);
-  return p ? { code: p.code, emoji: p.emoji, name: p.name, description: p.description, superpower: p.superpower } : null;
+  return p
+    ? { code: p.code, emoji: p.emoji, name: p.name, description: p.description, superpower: p.superpower, image: imgSrc(`r_${p.code.toLowerCase()}.webp`) }
+    : null;
 };
 
 // ---------- database ----------

@@ -481,26 +481,27 @@ a.primary {
 }
 
 .answers.has-images .answer {
-  position: relative;
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
   padding: 8px 8px 12px;
 }
 
 .answer-image {
+  grid-column: 1 / -1;
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--img-ratio, 4 / 3);
   object-fit: cover;
   border-radius: 4px;
   background: var(--surface);
 }
 
 .answers.has-images .answer-key {
-  position: absolute;
-  top: 14px;
-  left: 14px;
+  width: 24px;
+  height: 24px;
+  font-size: 0.78rem;
 }
 
 .answers.has-images .answer-text {
@@ -560,6 +561,14 @@ a.primary {
 .result-emoji {
   font-size: 3rem;
   line-height: 1;
+}
+
+.result-image {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
 }
 
 .result-label {
