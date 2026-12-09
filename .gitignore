@@ -8,3 +8,8 @@ dist/
 # artwork belongs to the client, kept out of the public repo
 client/public/assets/layers/
 client/public/assets/manifest.json
+client/public/assets/test/
+
+# test content (questions and scoring) and runtime data stay private
+content/test.json
+data/

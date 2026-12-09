@@ -1,0 +1,40 @@
+{
+  "questions": [
+    {
+      "n": 1,
+      "stage": 1,
+      "text": "Pregunta de ejemplo",
+      "options": [
+        {
+          "key": "a",
+          "text": "Opción A",
+          "code": "AA"
+        },
+        {
+          "key": "b",
+          "text": "Opción B",
+          "code": "BB"
+        }
+      ]
+    }
+  ],
+  "personalities": [
+    {
+      "code": "AA",
+      "emoji": "⭐",
+      "name": "Personalidad A",
+      "description": "Descripción.",
+      "superpower": "superpoder A."
+    },
+    {
+      "code": "BB",
+      "emoji": "🌙",
+      "name": "Personalidad B",
+      "description": "Descripción.",
+      "superpower": "superpoder B."
+    }
+  ],
+  "tieBreak": [
+    1
+  ]
+}

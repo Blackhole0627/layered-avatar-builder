@@ -6,13 +6,20 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
     "preview": "vite preview",
     "import": "node scripts/import-layers.mjs",
-    "manifest": "node scripts/build-manifest.mjs"
+    "manifest": "node scripts/build-manifest.mjs",
+    "test-images": "node scripts/import-test-images.mjs"
   },
   "devDependencies": {
-    "sharp": "^0.35.6",
     "typescript": "^5.9.3",
     "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

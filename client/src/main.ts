@@ -1,7 +1,8 @@
 import './style.css';
+import { avatarPngUrl, fetchSession, fetchTest, Saver, userIdFromUrl, type SaveStatus } from './api';
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage } from './renderer';
-import type { AvatarState, Category, Manifest, Option, Variant } from './types';
+import type { AvatarState, Category, Manifest, Option, Personality, Progress, Question, Session, StageProgress, TestData, Variant } from './types';
 
 const asset = (src: string) => import.meta.env.BASE_URL + src;
 
@@ -12,10 +13,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 };
 
+const button = (className: string, ...children: (Node | string)[]) => {
+  const b = el('button', className);
+  b.type = 'button';
+  b.append(...children);
+  return b;
+};
+
 // Placeholder copy until the client sends the final texts for each stage.
 const STAGE_TITLES = ['Empecemos por lo básico', 'Ahora dale tu estilo', 'Los últimos detalles'];
 
 const mainLayer = (v: Variant) => v.layers.find((l) => !l.src.includes('__')) ?? v.layers[0];
+
+/** Tells the host platform (when embedded) what happened, so it can move on. */
+const notify = (type: string, data: Record<string, unknown> = {}) => {
+  if (window.parent !== window) window.parent.postMessage({ source: 'avatar', type, ...data }, '*');
+};
 
 async function loadManifest(): Promise<Manifest> {
   const res = await fetch(asset('assets/manifest.json'), { cache: 'no-cache' });
@@ -23,33 +36,88 @@ async function loadManifest(): Promise<Manifest> {
   return res.json();
 }
 
+function showMessage(root: HTMLElement, title: string, text: string, retry = false) {
+  const box = el('div', 'message');
+  box.append(el('h1', 'title', title), el('p', 'message-text', text));
+  if (retry) {
+    const b = button('primary', 'Intentar de nuevo');
+    b.addEventListener('click', () => location.reload());
+    box.append(b);
+  }
+  root.replaceChildren(box);
+}
+
+/** Saved selections merged over the defaults, ignoring anything that no longer exists in the artwork. */
+function restoreAvatar(manifest: Manifest, saved: AvatarState): AvatarState {
+  const state = defaultState(manifest);
+  for (const cat of manifest.categories) {
+    const s = saved[cat.id];
+    if (!s) continue;
+    if (s.option === null ? !cat.required : cat.options.some((o) => o.id === s.option)) state[cat.id].option = s.option;
+    if (cat.colors.some((c) => c.id === s.color)) state[cat.id].color = s.color;
+  }
+  return state;
+}
+
+type View =
+  | { kind: 'stage'; stage: number; step: StageProgress['step']; q: number }
+  | { kind: 'result' }
+  | { kind: 'missing' };
+
 async function boot(root: HTMLElement) {
-  let manifest: Manifest;
-  try {
-    manifest = await loadManifest();
-  } catch {
-    root.replaceChildren(el('p', 'error', 'No se pudo cargar el avatar. Recarga la página para intentar de nuevo.'));
+  const userId = userIdFromUrl();
+  if (!userId) {
+    showMessage(root, 'No encontramos tu usuario', 'Entra desde la plataforma de tu diagnóstico para crear tu avatar.');
     return;
   }
 
-  const params = new URLSearchParams(location.search);
-  const stages = manifest.stages;
-  let stageIdx = Math.max(0, stages.indexOf(Number(params.get('etapa'))));
-  const state: AvatarState = defaultState(manifest);
-  const stageCats = () => manifest.categories.filter((c) => c.stage === stages[stageIdx] && !c.fixed);
-  let active = stageCats()[0]?.id ?? '';
+  let manifest: Manifest;
+  let testData: TestData;
+  let session: Session;
+  try {
+    [manifest, testData, session] = await Promise.all([loadManifest(), fetchTest(), fetchSession(userId)]);
+  } catch {
+    showMessage(root, 'Algo salió mal', 'No pudimos cargar tu avatar. Revisa tu conexión e intenta de nuevo.', true);
+    return;
+  }
 
-  // layout
+  const stages = manifest.stages;
+  const lastStage = stages[stages.length - 1];
+  const params = new URLSearchParams(location.search);
+  const etapaParam = Number(params.get('etapa'));
+  /** With ?etapa=N only that stage runs (one per section of the host survey). Without it, all stages run in a row. */
+  const single = stages.includes(etapaParam);
+
+  const state = restoreAvatar(manifest, session.avatar ?? {});
+  const answers: Record<number, string> = { ...session.answers };
+  const progress: Progress = { ...session.progress };
+  let result: Personality | null = session.result;
+  let missing: number[] = session.missing;
+
+  const questionsOf = (stage: number) => testData.questions.filter((q) => q.stage === stage).sort((a, b) => a.n - b.n);
+  const stageCats = (stage: number) => manifest.categories.filter((c) => c.stage === stage && !c.fixed);
+
+  const saver = new Saver(userId);
+  saver.onSaved = (s) => {
+    result = s.result;
+    missing = s.missing;
+  };
+
+  // ---------- layout ----------
   const header = el('header', 'top');
+  const eyebrowRow = el('div', 'eyebrow-row');
   const eyebrow = el('p', 'eyebrow');
+  const status = el('span', 'save-status');
+  status.setAttribute('aria-live', 'polite');
+  eyebrowRow.append(eyebrow, status);
   const title = el('h1', 'title');
-  const progress = el('div', 'progress');
-  progress.setAttribute('role', 'progressbar');
-  progress.setAttribute('aria-valuemin', '1');
-  progress.setAttribute('aria-valuemax', String(stages.length));
+  const progressEl = el('div', 'progress');
+  progressEl.setAttribute('role', 'progressbar');
+  progressEl.setAttribute('aria-valuemin', '0');
+  progressEl.setAttribute('aria-valuemax', '100');
   const bar = el('span', 'progress-bar');
-  progress.append(bar);
-  header.append(eyebrow, title, progress);
+  progressEl.append(bar);
+  header.append(eyebrowRow, title, progressEl);
 
   const preview = el('section', 'preview');
   const stageCard = el('div', 'stage-card');
@@ -64,49 +132,58 @@ async function boot(root: HTMLElement) {
   const tabs = el('nav', 'tabs');
   tabs.setAttribute('role', 'tablist');
   const panel = el('div', 'panel');
-  panel.setAttribute('role', 'tabpanel');
   editor.append(tabs, panel);
 
   const actions = el('footer', 'actions');
-  const next = el('button', 'primary');
-  next.type = 'button';
-  actions.append(next);
+  const back = button('secondary');
+  const next = button('primary');
+  actions.append(back, next);
 
   root.replaceChildren(header, preview, editor, actions);
 
   const avatar = new AvatarCanvas(canvas, manifest.canvas, asset);
-  const refresh = () => void avatar.draw(resolveLayers(manifest, state, stages[stageIdx]));
 
-  // preload the current stage so switching options feels instant
-  const preloadStage = () => {
-    for (const cat of stageCats()) {
-      for (const o of cat.options) for (const v of o.variants) for (const l of v.layers) void loadImage(asset(l.src)).catch(() => null);
-    }
+  const statusText: Record<SaveStatus, string> = { idle: '', saving: 'Guardando…', saved: 'Guardado', error: 'Sin conexión, reintentando' };
+  saver.onStatus = (s) => {
+    status.textContent = statusText[s];
+    status.dataset.state = s;
   };
 
-  function renderSteps() {
-    eyebrow.textContent = `Etapa ${stageIdx + 1} de ${stages.length}`;
-    title.textContent = STAGE_TITLES[stageIdx] ?? 'Crea tu avatar';
-    bar.style.width = `${((stageIdx + 1) / stages.length) * 100}%`;
-    progress.setAttribute('aria-valuenow', String(stageIdx + 1));
-    next.replaceChildren(
-      el('span', '', stageIdx < stages.length - 1 ? 'Continuar' : 'Terminar'),
-      el('span', 'arrow'),
-    );
+  let view: View = { kind: 'stage', stage: stages[0], step: 'avatar', q: 0 };
+  let active = '';
+
+  const refresh = (maxStage: number) => void avatar.draw(resolveLayers(manifest, state, maxStage));
+  const saveAvatar = () => saver.queue({ avatar: state });
+
+  const preloadStage = (stage: number) => {
+    for (const cat of stageCats(stage)) {
+      for (const o of cat.options) for (const v of o.variants) for (const l of v.layers) void loadImage(asset(l.src)).catch(() => null);
+    }
+    for (const q of questionsOf(stage)) for (const o of q.options) if (o.image) void loadImage(asset(o.image)).catch(() => null);
+  };
+
+  function setProgress(fraction: number) {
+    const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+    bar.style.width = `${pct}%`;
+    progressEl.setAttribute('aria-valuenow', String(pct));
   }
 
-  function renderTabs() {
-    const cats = stageCats();
+  function setNext(label: string, arrow = true) {
+    next.replaceChildren(el('span', '', label), ...(arrow ? [el('span', 'arrow')] : []));
+  }
+
+  // ---------- avatar step ----------
+  function renderTabs(stage: number) {
+    const cats = stageCats(stage);
     tabs.replaceChildren(
       ...cats.map((cat) => {
-        const b = el('button', 'tab', cat.label);
-        b.type = 'button';
+        const b = button('tab', cat.label);
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', String(cat.id === active));
         b.addEventListener('click', () => {
           active = cat.id;
-          renderTabs();
-          renderPanel();
+          renderTabs(stage);
+          renderOptions(stage);
         });
         return b;
       }),
@@ -114,11 +191,10 @@ async function boot(root: HTMLElement) {
     tabs.hidden = cats.length < 2;
   }
 
-  function swatchRow(cat: Category, big: boolean, onPick: () => void) {
+  function swatchRow(cat: Category, big: boolean, stage: number, onPick: () => void) {
     const row = el('div', big ? 'swatches big' : 'swatches');
     const buttons = cat.colors.map((c) => {
-      const b = el('button', 'swatch');
-      b.type = 'button';
+      const b = button('swatch');
       b.style.setProperty('--swatch', c.hex);
       b.setAttribute('aria-label', c.label);
       b.title = c.label;
@@ -127,7 +203,8 @@ async function boot(root: HTMLElement) {
       b.addEventListener('click', () => {
         state[cat.id].color = c.id;
         buttons.forEach((x, i) => x.setAttribute('aria-pressed', String(cat.colors[i].id === c.id)));
-        refresh();
+        refresh(stage);
+        saveAvatar();
         onPick();
       });
       return b;
@@ -138,16 +215,18 @@ async function boot(root: HTMLElement) {
 
   const section = (label: string) => el('p', 'section-title', label);
 
-  function renderPanel() {
+  function renderOptions(stage: number) {
     const cat = manifest.categories.find((c) => c.id === active);
     panel.replaceChildren();
+    panel.setAttribute('role', 'tabpanel');
     if (!cat) return;
 
     if (cat.kind === 'color') {
-      panel.append(section(`Elige tu ${cat.label.toLowerCase()}`), swatchRow(cat, true, () => {}));
+      panel.append(section(`Elige tu ${cat.label.toLowerCase()}`), swatchRow(cat, true, stage, () => {}));
       return;
     }
 
+    const thumbs: Array<[HTMLCanvasElement, Option]> = [];
     const drawThumbs = () => {
       const color = colorFor(cat, state);
       for (const [thumb, o] of thumbs) {
@@ -156,7 +235,7 @@ async function boot(root: HTMLElement) {
       }
     };
 
-    if (cat.colors.length > 1) panel.append(section('Color'), swatchRow(cat, false, drawThumbs));
+    if (cat.colors.length > 1) panel.append(section('Color'), swatchRow(cat, false, stage, drawThumbs));
     panel.append(section('Estilo'));
 
     const grid = el('div', 'grid');
@@ -164,28 +243,24 @@ async function boot(root: HTMLElement) {
     const select = (id: string | null) => {
       state[cat.id].option = id;
       for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.id === (id ?? '')));
-      refresh();
+      refresh(stage);
+      saveAvatar();
     };
 
     if (!cat.required) {
-      const b = el('button', 'option none');
-      b.type = 'button';
+      const b = button('option none', el('span', 'none-icon'), el('span', 'option-label', 'Ninguno'));
       b.dataset.id = '';
       b.setAttribute('aria-pressed', String(state[cat.id].option === null));
-      b.append(el('span', 'none-icon'), el('span', 'option-label', 'Ninguno'));
       b.addEventListener('click', () => select(null));
       buttons.push(b);
     }
 
-    const thumbs: Array<[HTMLCanvasElement, Option]> = [];
     for (const o of cat.options) {
-      const b = el('button', 'option');
-      b.type = 'button';
-      b.dataset.id = o.id;
-      b.setAttribute('aria-pressed', String(state[cat.id].option === o.id));
       const thumb = el('canvas', 'thumb');
       thumb.setAttribute('aria-hidden', 'true');
-      b.append(thumb, el('span', 'option-label', o.label));
+      const b = button('option', thumb, el('span', 'option-label', o.label));
+      b.dataset.id = o.id;
+      b.setAttribute('aria-pressed', String(state[cat.id].option === o.id));
       b.addEventListener('click', () => select(o.id));
       buttons.push(b);
       thumbs.push([thumb, o]);
@@ -196,30 +271,286 @@ async function boot(root: HTMLElement) {
     requestAnimationFrame(drawThumbs);
   }
 
-  function goToStage(idx: number) {
-    stageIdx = idx;
-    active = stageCats()[0]?.id ?? '';
-    const url = new URL(location.href);
-    url.searchParams.set('etapa', String(stages[stageIdx]));
-    history.replaceState(null, '', url);
-    renderSteps();
-    renderTabs();
-    renderPanel();
-    preloadStage();
-    refresh();
+  // ---------- question step ----------
+  let advanceTimer = 0;
+
+  function renderQuestion(stage: number, q: Question, idx: number, total: number) {
+    tabs.hidden = true;
+    panel.removeAttribute('role');
+    const wrap = el('div', 'question');
+    const h = el('h2', 'q-text', q.text);
+    h.id = `q${q.n}`;
+    wrap.append(h);
+    if (q.image) {
+      const img = el('img', 'q-image');
+      img.src = asset(q.image);
+      img.alt = '';
+      wrap.append(img);
+    }
+    const list = el('div', q.options.some((o) => o.image) ? 'answers has-images' : 'answers');
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-labelledby', h.id);
+    const buttons = q.options.map((o) => {
+      const b = button('answer');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(answers[q.n] === o.key));
+      if (o.image) {
+        const img = el('img', 'answer-image');
+        img.src = asset(o.image);
+        img.alt = '';
+        img.loading = 'lazy';
+        b.append(img);
+      }
+      b.append(el('span', 'answer-key', o.key.toUpperCase()), el('span', 'answer-text', o.text));
+      b.addEventListener('click', () => {
+        answers[q.n] = o.key;
+        buttons.forEach((x, i) => x.setAttribute('aria-checked', String(q.options[i].key === o.key)));
+        next.disabled = false;
+        saver.queue({ answers: { [q.n]: o.key } }, 300);
+        clearTimeout(advanceTimer);
+        advanceTimer = window.setTimeout(() => goNext(), 380);
+      });
+      return b;
+    });
+    list.append(...buttons);
+    wrap.append(list);
+    panel.replaceChildren(wrap);
+    panel.scrollTop = 0;
+    next.disabled = !answers[q.n];
+    setNext(idx < total - 1 ? 'Siguiente' : stage === lastStage && !single ? 'Ver mi resultado' : 'Terminar');
   }
 
-  next.addEventListener('click', () => {
-    if (stageIdx < stages.length - 1) {
-      goToStage(stageIdx + 1);
+  // ---------- end screens ----------
+  function renderStageDone(stage: number) {
+    tabs.hidden = true;
+    const box = el('div', 'done');
+    box.append(
+      el('span', 'done-icon'),
+      el('h2', 'done-title', '¡Listo!'),
+      el('p', 'done-text', 'Guardamos tu avatar y tus respuestas. Ya puedes continuar con tu diagnóstico.'),
+    );
+    panel.replaceChildren(box);
+    back.hidden = false;
+    back.textContent = 'Editar mi avatar';
+    back.onclick = () => go({ kind: 'stage', stage, step: 'avatar', q: 0 });
+    next.hidden = true;
+  }
+
+  function renderMissing() {
+    tabs.hidden = true;
+    const first = testData.questions.find((q) => missing.includes(q.n));
+    const box = el('div', 'done');
+    box.append(
+      el('h2', 'done-title', 'Te faltan algunas respuestas'),
+      el('p', 'done-text', `Para ver tu resultado responde ${missing.length === 1 ? 'la pregunta pendiente' : `las ${missing.length} preguntas pendientes`}.`),
+    );
+    panel.replaceChildren(box);
+    back.hidden = true;
+    next.hidden = !first;
+    setNext('Responder ahora');
+    next.disabled = false;
+    next.onclick = () => {
+      if (!first) return;
+      go({ kind: 'stage', stage: first.stage, step: 'test', q: questionsOf(first.stage).indexOf(first) });
+    };
+  }
+
+  function renderResult(p: Personality) {
+    tabs.hidden = true;
+    const card = el('div', 'result');
+    const emoji = el('div', 'result-emoji', p.emoji);
+    emoji.setAttribute('aria-hidden', 'true');
+    const sp = el('p', 'result-power');
+    sp.append(el('strong', '', 'Superpoder: '), p.superpower);
+
+    const download = el('a', 'primary', 'Descargar mi avatar');
+    download.href = avatarPngUrl(userId!, true);
+    download.setAttribute('download', 'mi-avatar.png');
+
+    const share = button('secondary', 'Compartir');
+    share.addEventListener('click', () => void shareAvatar(p, share));
+
+    const buttons = el('div', 'result-actions');
+    buttons.append(download, share);
+    card.append(emoji, el('p', 'result-label', 'Tu personalidad es'), el('h2', 'result-name', p.name), el('p', 'result-desc', p.description), sp, buttons);
+    panel.replaceChildren(card);
+    panel.scrollTop = 0;
+    back.hidden = true;
+    next.hidden = true;
+    actions.hidden = true;
+  }
+
+  async function shareAvatar(p: Personality, b: HTMLButtonElement) {
+    const url = avatarPngUrl(userId!);
+    const text = `Mi personalidad es ${p.name} ${p.emoji}`;
+    try {
+      if (navigator.share) {
+        const blob = await fetch(url, { cache: 'no-store' }).then((r) => r.blob());
+        const file = new File([blob], 'mi-avatar.png', { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text });
+        else await navigator.share({ url, text });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      b.textContent = 'Enlace copiado';
+      setTimeout(() => (b.textContent = 'Compartir'), 2000);
+    } catch {
+      /* user closed the share sheet */
+    }
+  }
+
+  // ---------- navigation ----------
+  function stageTotal(stage: number) {
+    return 1 + questionsOf(stage).length;
+  }
+
+  function overallFraction(v: View) {
+    if (v.kind !== 'stage') return 1;
+    const pos = v.step === 'avatar' ? 0 : v.step === 'test' ? 1 + v.q : stageTotal(v.stage);
+    if (single) return pos / stageTotal(v.stage);
+    let done = 0;
+    let total = 0;
+    for (const s of stages) {
+      if (s < v.stage) done += stageTotal(s);
+      total += stageTotal(s);
+    }
+    return (done + pos) / total;
+  }
+
+  function go(v: View) {
+    clearTimeout(advanceTimer);
+    view = v;
+    root.classList.toggle('mode-test', v.kind === 'stage' && v.step === 'test');
+    root.classList.toggle('mode-end', v.kind !== 'stage' || v.step === 'done');
+    actions.hidden = false;
+    back.hidden = false;
+    next.hidden = false;
+    next.disabled = false;
+    back.onclick = null;
+    next.onclick = null;
+    setProgress(overallFraction(v));
+
+    const url = new URL(location.href);
+    if (v.kind === 'stage' && !single) url.searchParams.delete('etapa');
+    history.replaceState(null, '', url);
+
+    if (v.kind === 'result') {
+      eyebrow.textContent = 'Tu resultado';
+      title.textContent = '¡Tu avatar está listo!';
+      refresh(lastStage);
+      if (result) renderResult(result);
+      notify('complete', { result: result?.code, avatarUrl: avatarPngUrl(userId!) });
       return;
     }
-    // Step 4 will save the final PNG and hand control back to the survey platform here.
-    next.disabled = true;
-    next.replaceChildren(el('span', '', 'Avatar listo'));
-  });
+    if (v.kind === 'missing') {
+      eyebrow.textContent = 'Casi terminamos';
+      title.textContent = 'Un último paso';
+      refresh(lastStage);
+      renderMissing();
+      return;
+    }
 
-  goToStage(stageIdx);
+    const stageIdx = stages.indexOf(v.stage);
+    eyebrow.textContent = `Etapa ${stageIdx + 1} de ${stages.length}`;
+    progress[v.stage] = { step: v.step, q: v.q };
+    saver.queue({ progress: { [v.stage]: progress[v.stage] } }, 200);
+    refresh(v.stage);
+
+    if (v.step === 'avatar') {
+      title.textContent = STAGE_TITLES[stageIdx] ?? 'Crea tu avatar';
+      if (!stageCats(v.stage).some((c) => c.id === active)) active = stageCats(v.stage)[0]?.id ?? '';
+      renderTabs(v.stage);
+      renderOptions(v.stage);
+      setNext('Continuar');
+      back.hidden = single || stageIdx === 0;
+      back.textContent = 'Atrás';
+      back.onclick = () => goBack();
+      next.onclick = () => goNext();
+      preloadStage(v.stage);
+      return;
+    }
+
+    if (v.step === 'test') {
+      const qs = questionsOf(v.stage);
+      const q = qs[Math.min(v.q, qs.length - 1)];
+      title.textContent = `Pregunta ${q.n} de ${testData.questions.length}`;
+      renderQuestion(v.stage, q, v.q, qs.length);
+      back.textContent = 'Anterior';
+      back.onclick = () => goBack();
+      next.onclick = () => goNext();
+      return;
+    }
+
+    // done
+    title.textContent = 'Etapa completada';
+    renderStageDone(v.stage);
+  }
+
+  async function finishStage(stage: number) {
+    progress[stage] = { step: 'done', q: 0 };
+    saver.queue({ progress: { [stage]: progress[stage] } }, 0);
+    next.disabled = true;
+    setNext(stage === lastStage ? 'Calculando…' : 'Guardando…', false);
+    await saver.flush();
+    notify('stage-complete', { stage });
+
+    if (stage !== lastStage) {
+      if (single) go({ kind: 'stage', stage, step: 'done', q: 0 });
+      else go({ kind: 'stage', stage: stages[stages.indexOf(stage) + 1], step: 'avatar', q: 0 });
+      return;
+    }
+    go(result ? { kind: 'result' } : { kind: 'missing' });
+  }
+
+  function goNext() {
+    if (view.kind !== 'stage') return;
+    const { stage, step, q } = view;
+    const qs = questionsOf(stage);
+    if (step === 'avatar') {
+      void saver.flush();
+      if (qs.length) go({ kind: 'stage', stage, step: 'test', q: 0 });
+      else void finishStage(stage);
+      return;
+    }
+    if (step === 'test') {
+      if (!answers[qs[q].n]) return;
+      if (q < qs.length - 1) go({ kind: 'stage', stage, step: 'test', q: q + 1 });
+      else void finishStage(stage);
+    }
+  }
+
+  function goBack() {
+    if (view.kind !== 'stage') return;
+    const { stage, step, q } = view;
+    if (step === 'test') {
+      if (q > 0) go({ kind: 'stage', stage, step: 'test', q: q - 1 });
+      else go({ kind: 'stage', stage, step: 'avatar', q: 0 });
+      return;
+    }
+    if (step === 'avatar' && !single) {
+      const prev = stages[stages.indexOf(stage) - 1];
+      if (prev !== undefined) go({ kind: 'stage', stage: prev, step: 'test', q: Math.max(0, questionsOf(prev).length - 1) });
+    }
+  }
+
+  // ---------- resume ----------
+  function initialView(): View {
+    if (single) {
+      const p = progress[etapaParam];
+      if (p?.step === 'done') {
+        if (etapaParam === lastStage) return result ? { kind: 'result' } : { kind: 'missing' };
+        return { kind: 'stage', stage: etapaParam, step: 'done', q: 0 };
+      }
+      return { kind: 'stage', stage: etapaParam, step: p?.step ?? 'avatar', q: p?.q ?? 0 };
+    }
+    const open = stages.find((s) => progress[s]?.step !== 'done');
+    if (open === undefined) return result ? { kind: 'result' } : { kind: 'missing' };
+    const p = progress[open];
+    return { kind: 'stage', stage: open, step: p?.step ?? 'avatar', q: p?.q ?? 0 };
+  }
+
+  go(initialView());
+  notify('ready', { stage: single ? etapaParam : null });
 }
 
 const root = document.getElementById('app');

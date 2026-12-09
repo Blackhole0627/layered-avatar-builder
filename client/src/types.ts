@@ -55,3 +55,45 @@ export interface Selection {
 }
 
 export type AvatarState = Record<string, Selection>;
+
+export interface TestOption {
+  key: string;
+  text: string;
+  image?: string;
+}
+
+export interface Question {
+  n: number;
+  stage: number;
+  text: string;
+  image?: string;
+  options: TestOption[];
+}
+
+export interface TestData {
+  questions: Question[];
+}
+
+export interface Personality {
+  code: string;
+  emoji: string;
+  name: string;
+  description: string;
+  superpower: string;
+}
+
+export interface StageProgress {
+  step: 'avatar' | 'test' | 'done';
+  /** index of the current question inside the stage */
+  q: number;
+}
+
+export type Progress = Record<number, StageProgress>;
+
+export interface Session {
+  avatar: AvatarState;
+  answers: Record<number, string>;
+  progress: Progress;
+  missing: number[];
+  result: Personality | null;
+}
