@@ -108,6 +108,23 @@ button:focus-visible {
   overflow: hidden;
 }
 
+/* soft shimmer while the first layers download */
+.stage-card.is-loading {
+  background:
+    linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%) 0 0 / 250% 100% no-repeat,
+    radial-gradient(120% 80% at 50% 35%, var(--stage-a) 0%, var(--stage-b) 100%);
+  animation: shimmer 1.3s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0, 0 0;
+  }
+  to {
+    background-position: -150% 0, 0 0;
+  }
+}
+
 .avatar {
   display: block;
   width: 100%;

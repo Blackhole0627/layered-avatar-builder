@@ -4,12 +4,15 @@
 //   categoria_pieza.png              piece without color variants, e.g. fondo_playa.png
 //   categoria_pieza_color__parte.png extra part with its own depth, e.g. cabello_largo_negro__atras.png
 // For categories with "colorFrom" (e.g. cuerpo uses piel) the color token is the color id of that group (tono1, tono2...).
+import { existsSync, statSync } from 'node:fs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import sharp from 'sharp';
 
 const config = JSON.parse(await readFile('assets.config.json', 'utf8'));
 const warnings = [];
+const WEBP = { quality: 90, alphaQuality: 100, effort: 4 };
+const bytes = { png: 0, webp: 0 };
 
 const pretty = (token) => {
   if (/^\d+$/.test(token)) return `Estilo ${Number(token)}`;
@@ -50,11 +53,20 @@ for (const file of files) {
   const z = part ? (cat.parts?.[part] ?? cat.z - 1) : cat.z;
   if (part && cat.parts?.[part] === undefined) warnings.push(`${file}: part "${part}" has no depth in config, using ${z}`);
 
+  // the browser and the server render use a much lighter WebP copy; the PNG stays as the source
+  const webp = `${file.slice(0, -4)}.webp`;
+  const webpPath = join(config.layersDir, webp);
+  if (!existsSync(webpPath) || statSync(webpPath).mtimeMs < statSync(path).mtimeMs) {
+    await sharp(path).webp(WEBP).toFile(webpPath);
+  }
+  bytes.png += statSync(path).size;
+  bytes.webp += statSync(webpPath).size;
+
   const byPiece = pieces.get(catId) ?? new Map();
   const byColor = byPiece.get(pieceId) ?? new Map();
   const key = color ?? '';
   const variant = byColor.get(key) ?? { color, layers: [], bbox: null };
-  variant.layers.push({ src: posix.join('assets/layers', file), z });
+  variant.layers.push({ src: posix.join('assets/layers', webp), z });
 
   if (!part) {
     try {
@@ -138,4 +150,5 @@ const manifest = {
 
 await writeFile(config.manifestOut, JSON.stringify(manifest, null, 2));
 console.log(`manifest: ${categories.length} categories, ${files.length} files, canvas ${canvas.width}x${canvas.height}`);
+console.log(`layers: ${Math.round(bytes.png / 1024)} KB as PNG, ${Math.round(bytes.webp / 1024)} KB as WebP`);
 for (const w of warnings) console.warn(`warning: ${w}`);

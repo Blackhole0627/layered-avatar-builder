@@ -152,7 +152,9 @@ async function boot(root: HTMLElement) {
   let view: View = { kind: 'stage', stage: stages[0], step: 'avatar', q: 0 };
   let active = '';
 
-  const refresh = (maxStage: number) => void avatar.draw(resolveLayers(manifest, state, maxStage));
+  stageCard.classList.add('is-loading');
+  const refresh = (maxStage: number) =>
+    void avatar.draw(resolveLayers(manifest, state, maxStage)).then(() => stageCard.classList.remove('is-loading'));
   const saveAvatar = () => saver.queue({ avatar: state });
 
   const preloadStage = (stage: number) => {
