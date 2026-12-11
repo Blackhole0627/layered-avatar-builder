@@ -2,6 +2,7 @@ import './style.css';
 import { avatarPngUrl, fetchSession, fetchTest, Saver, userIdFromUrl, type SaveStatus } from './api';
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage } from './renderer';
+import { categoryIcon, icon, STAGE_ICONS } from './icons';
 import type { AvatarState, Category, Manifest, Option, Personality, Progress, Question, Session, StageProgress, TestData, Variant } from './types';
 
 const asset = (src: string) => import.meta.env.BASE_URL + src;
@@ -20,8 +21,25 @@ const button = (className: string, ...children: (Node | string)[]) => {
   return b;
 };
 
-// Placeholder copy until the client sends the final texts for each stage.
-const STAGE_TITLES = ['Empecemos por lo básico', 'Ahora dale tu estilo', 'Los últimos detalles'];
+// Stage names and titles confirmed by the client; subtitles are placeholders.
+const STAGE_COPY = [
+  { name: 'Tu base', title: 'Crea tu personaje', subtitle: 'Empecemos por lo básico' },
+  { name: 'Tu estilo', title: 'Dale personalidad', subtitle: 'Hazlo tan único como tú' },
+  { name: 'Tu toque', title: 'Agrega eso que te hace único', subtitle: 'Los detalles que te definen' },
+];
+
+const iconSpan = (svg: string, className = 'icon') => {
+  const s = el('span', className);
+  s.innerHTML = svg;
+  return s;
+};
+
+/** Restarts a short CSS animation on an element. */
+const replay = (node: HTMLElement, className: string) => {
+  node.classList.remove(className);
+  void node.offsetWidth;
+  node.classList.add(className);
+};
 
 const mainLayer = (v: Variant) => v.layers.find((l) => !l.src.includes('__')) ?? v.layers[0];
 
@@ -105,28 +123,47 @@ async function boot(root: HTMLElement) {
 
   // ---------- layout ----------
   const header = el('header', 'top');
-  const eyebrowRow = el('div', 'eyebrow-row');
-  const eyebrow = el('p', 'eyebrow');
+  const brandRow = el('div', 'brand-row');
+  const logo = el('div', 'logo');
+  logo.append(el('span', 'logo-text', 'Recreo'), el('span', 'logo-rays'));
+  logo.setAttribute('aria-label', 'Recreo');
   const status = el('span', 'save-status');
   status.setAttribute('aria-live', 'polite');
-  eyebrowRow.append(eyebrow, status);
+  brandRow.append(logo, status);
+
+  const stepper = el('ol', 'stepper');
+  stepper.setAttribute('aria-label', 'Etapas');
+  const stepItems = stages.map((_, i) => {
+    const li = el('li', 'step');
+    li.append(iconSpan(icon(STAGE_ICONS[i] ?? 'sparkles'), 'step-icon'), el('span', 'step-name', STAGE_COPY[i]?.name ?? `Etapa ${i + 1}`));
+    return li;
+  });
+  stepper.append(...stepItems);
+
+  const head = el('div', 'head');
+  const eyebrow = el('p', 'eyebrow');
   const title = el('h1', 'title');
+  const subtitle = el('p', 'subtitle');
+  head.append(eyebrow, title, subtitle);
+
   const progressEl = el('div', 'progress');
   progressEl.setAttribute('role', 'progressbar');
   progressEl.setAttribute('aria-valuemin', '0');
   progressEl.setAttribute('aria-valuemax', '100');
   const bar = el('span', 'progress-bar');
   progressEl.append(bar);
-  header.append(eyebrowRow, title, progressEl);
+  header.append(brandRow, stepper, head, progressEl);
 
   const preview = el('section', 'preview');
+  const scene = el('div', 'scene');
   const stageCard = el('div', 'stage-card');
   const canvas = el('canvas', 'avatar');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Vista previa de tu avatar');
   stageCard.style.aspectRatio = `${manifest.canvas.width} / ${manifest.canvas.height}`;
   stageCard.append(canvas);
-  preview.append(stageCard);
+  scene.append(el('span', 'blob'), el('span', 'floor'), stageCard, el('span', 'spark s1'), el('span', 'spark s2'), el('span', 'spark s3'));
+  preview.append(scene);
 
   const editor = el('section', 'editor');
   const tabs = el('nav', 'tabs');
@@ -145,7 +182,7 @@ async function boot(root: HTMLElement) {
 
   const statusText: Record<SaveStatus, string> = { idle: '', saving: 'Guardando…', saved: 'Guardado', error: 'Sin conexión, reintentando' };
   saver.onStatus = (s) => {
-    status.textContent = statusText[s];
+    status.replaceChildren(...(s === 'saved' ? [iconSpan(icon('check'))] : []), statusText[s]);
     status.dataset.state = s;
   };
 
@@ -156,6 +193,12 @@ async function boot(root: HTMLElement) {
   const refresh = (maxStage: number) =>
     void avatar.draw(resolveLayers(manifest, state, maxStage)).then(() => stageCard.classList.remove('is-loading'));
   const saveAvatar = () => saver.queue({ avatar: state });
+  /** A user change: redraw with a small bounce of the character. */
+  const changed = (stage: number) => {
+    refresh(stage);
+    replay(scene, 'bump');
+    saveAvatar();
+  };
 
   const preloadStage = (stage: number) => {
     for (const cat of stageCats(stage)) {
@@ -179,10 +222,11 @@ async function boot(root: HTMLElement) {
     const cats = stageCats(stage);
     tabs.replaceChildren(
       ...cats.map((cat) => {
-        const b = button('tab', cat.label);
+        const b = button('tab', iconSpan(categoryIcon(cat.id)), el('span', 'tab-label', cat.label));
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', String(cat.id === active));
         b.addEventListener('click', () => {
+          if (active === cat.id) return;
           active = cat.id;
           renderTabs(stage);
           renderOptions(stage);
@@ -191,6 +235,7 @@ async function boot(root: HTMLElement) {
       }),
     );
     tabs.hidden = cats.length < 2;
+    tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function swatchRow(cat: Category, big: boolean, stage: number, onPick: () => void) {
@@ -205,8 +250,8 @@ async function boot(root: HTMLElement) {
       b.addEventListener('click', () => {
         state[cat.id].color = c.id;
         buttons.forEach((x, i) => x.setAttribute('aria-pressed', String(cat.colors[i].id === c.id)));
-        refresh(stage);
-        saveAvatar();
+        replay(b, 'pop');
+        changed(stage);
         onPick();
       });
       return b;
@@ -216,6 +261,39 @@ async function boot(root: HTMLElement) {
   }
 
   const section = (label: string) => el('p', 'section-title', label);
+
+  /** Horizontal row of cards with arrows and page dots, so it is clear there are more options. */
+  function carousel(cards: HTMLElement[]) {
+    const wrap = el('div', 'carousel');
+    const track = el('div', 'track');
+    track.append(...cards);
+    const prev = button('nav prev', iconSpan(icon('arrowLeft')));
+    const next = button('nav next', iconSpan(icon('arrowRight')));
+    prev.setAttribute('aria-label', 'Ver opciones anteriores');
+    next.setAttribute('aria-label', 'Ver más opciones');
+    const dots = el('div', 'dots');
+    dots.setAttribute('aria-hidden', 'true');
+    wrap.append(prev, track, next);
+
+    const page = () => Math.max(1, track.clientWidth);
+    const update = () => {
+      const pages = Math.max(1, Math.round(track.scrollWidth / page() + 0.25));
+      const max = track.scrollWidth - track.clientWidth;
+      const current = max <= 1 ? 0 : Math.round((track.scrollLeft / max) * (pages - 1));
+      prev.disabled = track.scrollLeft <= 2;
+      next.disabled = track.scrollLeft >= max - 2;
+      wrap.classList.toggle('static', max <= 2);
+      if (dots.childElementCount !== pages) dots.replaceChildren(...Array.from({ length: pages }, () => el('span', 'dot')));
+      [...dots.children].forEach((d, i) => d.classList.toggle('on', i === current));
+      dots.hidden = pages < 2;
+    };
+    const by = (dir: number) => track.scrollBy({ left: dir * page() * 0.8, behavior: 'smooth' });
+    prev.addEventListener('click', () => by(-1));
+    next.addEventListener('click', () => by(1));
+    track.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(update).observe(track);
+    return { wrap, dots, track, update };
+  }
 
   function renderOptions(stage: number) {
     const cat = manifest.categories.find((c) => c.id === active);
@@ -237,40 +315,45 @@ async function boot(root: HTMLElement) {
       }
     };
 
-    if (cat.colors.length > 1) panel.append(section('Color'), swatchRow(cat, false, stage, drawThumbs));
-    panel.append(section('Estilo'));
+    if (cat.colors.length > 1) panel.append(swatchRow(cat, false, stage, drawThumbs));
 
-    const grid = el('div', 'grid');
     const buttons: HTMLButtonElement[] = [];
-    const select = (id: string | null) => {
+    const select = (b: HTMLButtonElement, id: string | null) => {
       state[cat.id].option = id;
-      for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.id === (id ?? '')));
-      refresh(stage);
-      saveAvatar();
+      for (const x of buttons) x.setAttribute('aria-pressed', String(x.dataset.id === (id ?? '')));
+      replay(b, 'pop');
+      changed(stage);
     };
 
     if (!cat.required) {
-      const b = button('option none', el('span', 'none-icon'), el('span', 'option-label', 'Ninguno'));
+      const b = button('option none', iconSpan(icon('none'), 'none-icon'));
+      b.setAttribute('aria-label', 'Ninguno');
       b.dataset.id = '';
       b.setAttribute('aria-pressed', String(state[cat.id].option === null));
-      b.addEventListener('click', () => select(null));
+      b.addEventListener('click', () => select(b, null));
       buttons.push(b);
     }
 
-    for (const o of cat.options) {
+    cat.options.forEach((o, i) => {
       const thumb = el('canvas', 'thumb');
       thumb.setAttribute('aria-hidden', 'true');
-      const b = button('option', thumb, el('span', 'option-label', o.label));
+      const b = button('option', thumb);
+      b.setAttribute('aria-label', `${cat.label} ${i + 1}`);
       b.dataset.id = o.id;
       b.setAttribute('aria-pressed', String(state[cat.id].option === o.id));
-      b.addEventListener('click', () => select(o.id));
+      b.addEventListener('click', () => select(b, o.id));
       buttons.push(b);
       thumbs.push([thumb, o]);
-    }
+    });
 
-    grid.append(...buttons);
-    panel.append(grid);
-    requestAnimationFrame(drawThumbs);
+    const c = carousel(buttons);
+    panel.append(c.wrap, c.dots);
+    requestAnimationFrame(() => {
+      drawThumbs();
+      const sel = buttons.find((b) => b.getAttribute('aria-pressed') === 'true');
+      if (sel) c.track.scrollLeft = Math.max(0, sel.offsetLeft - c.track.offsetLeft - c.track.clientWidth / 2 + sel.clientWidth / 2);
+      c.update();
+    });
   }
 
   // ---------- question step ----------
@@ -280,15 +363,18 @@ async function boot(root: HTMLElement) {
     tabs.hidden = true;
     panel.removeAttribute('role');
     const wrap = el('div', 'question');
+    const bubble = el('div', 'q-bubble');
     const h = el('h2', 'q-text', q.text);
     h.id = `q${q.n}`;
-    wrap.append(h);
+    bubble.append(h);
     if (q.image) {
-      const img = el('img', 'q-image');
+      const img = el('img', 'q-art');
       img.src = asset(q.image);
       img.alt = '';
-      wrap.append(img);
+      bubble.append(img);
+      bubble.classList.add('has-art');
     }
+    wrap.append(bubble);
     const list = el('div', q.options.some((o) => o.image) ? 'answers has-images' : 'answers');
     if (q.imageRatio) list.style.setProperty('--img-ratio', String(q.imageRatio));
     if (q.imageOnly) list.classList.add('image-only');
@@ -306,13 +392,15 @@ async function boot(root: HTMLElement) {
         b.append(img);
       }
       b.append(el('span', 'answer-key', o.key.toUpperCase()), el('span', 'answer-text', o.text));
+      b.append(iconSpan(icon('check'), 'answer-check'));
       b.addEventListener('click', () => {
         answers[q.n] = o.key;
         buttons.forEach((x, i) => x.setAttribute('aria-checked', String(q.options[i].key === o.key)));
+        replay(b, 'pop');
         next.disabled = false;
         saver.queue({ answers: { [q.n]: o.key } }, 300);
         clearTimeout(advanceTimer);
-        advanceTimer = window.setTimeout(() => goNext(), 380);
+        advanceTimer = window.setTimeout(() => goNext(), 520);
       });
       return b;
     });
@@ -329,7 +417,7 @@ async function boot(root: HTMLElement) {
     tabs.hidden = true;
     const box = el('div', 'done');
     box.append(
-      el('span', 'done-icon'),
+      iconSpan(icon('check'), 'done-icon'),
       el('h2', 'done-title', '¡Listo!'),
       el('p', 'done-text', 'Guardamos tu avatar y tus respuestas. Ya puedes continuar con tu diagnóstico.'),
     );
@@ -410,21 +498,27 @@ async function boot(root: HTMLElement) {
   }
 
   // ---------- navigation ----------
-  function stageTotal(stage: number) {
-    return 1 + questionsOf(stage).length;
+  /** Completed, current and pending stages in the top path. */
+  function setStepper(current: number, currentDone: boolean) {
+    stepItems.forEach((li, i) => {
+      const s = stages[i];
+      const done = s === current ? currentDone : progress[s]?.step === 'done' || (!single && s < current);
+      li.classList.toggle('is-done', done);
+      li.classList.toggle('is-current', s === current);
+      if (s === current) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    });
   }
 
-  function overallFraction(v: View) {
-    if (v.kind !== 'stage') return 1;
-    const pos = v.step === 'avatar' ? 0 : v.step === 'test' ? 1 + v.q : stageTotal(v.stage);
-    if (single) return pos / stageTotal(v.stage);
-    let done = 0;
-    let total = 0;
-    for (const s of stages) {
-      if (s < v.stage) done += stageTotal(s);
-      total += stageTotal(s);
-    }
-    return (done + pos) / total;
+  function setHeader(mode: 'avatar' | 'test' | 'end', t: string, sub = '', eb = '') {
+    header.dataset.mode = mode;
+    title.textContent = t;
+    subtitle.textContent = sub;
+    subtitle.hidden = !sub;
+    eyebrow.textContent = eb;
+    eyebrow.hidden = !eb;
+    stepper.hidden = mode === 'test' || stages.length < 2;
+    progressEl.hidden = mode !== 'test';
   }
 
   function go(v: View) {
@@ -438,36 +532,36 @@ async function boot(root: HTMLElement) {
     next.disabled = false;
     back.onclick = null;
     next.onclick = null;
-    setProgress(overallFraction(v));
 
     const url = new URL(location.href);
     if (v.kind === 'stage' && !single) url.searchParams.delete('etapa');
     history.replaceState(null, '', url);
 
     if (v.kind === 'result') {
-      eyebrow.textContent = 'Tu resultado';
-      title.textContent = '¡Tu avatar está listo!';
+      setStepper(lastStage, true);
+      setHeader('end', '¡Tu avatar está listo!');
       refresh(lastStage);
       if (result) renderResult(result);
       notify('complete', { result: result?.code, avatarUrl: avatarPngUrl(userId!) });
       return;
     }
     if (v.kind === 'missing') {
-      eyebrow.textContent = 'Casi terminamos';
-      title.textContent = 'Un último paso';
+      setStepper(lastStage, false);
+      setHeader('end', 'Un último paso', 'Casi terminamos');
       refresh(lastStage);
       renderMissing();
       return;
     }
 
     const stageIdx = stages.indexOf(v.stage);
-    eyebrow.textContent = `Etapa ${stageIdx + 1} de ${stages.length}`;
+    const copy = STAGE_COPY[stageIdx];
     progress[v.stage] = { step: v.step, q: v.q };
     saver.queue({ progress: { [v.stage]: progress[v.stage] } }, 200);
     refresh(v.stage);
 
     if (v.step === 'avatar') {
-      title.textContent = STAGE_TITLES[stageIdx] ?? 'Crea tu avatar';
+      setStepper(v.stage, false);
+      setHeader('avatar', copy?.title ?? 'Crea tu avatar', copy?.subtitle);
       if (!stageCats(v.stage).some((c) => c.id === active)) active = stageCats(v.stage)[0]?.id ?? '';
       renderTabs(v.stage);
       renderOptions(v.stage);
@@ -483,7 +577,9 @@ async function boot(root: HTMLElement) {
     if (v.step === 'test') {
       const qs = questionsOf(v.stage);
       const q = qs[Math.min(v.q, qs.length - 1)];
-      title.textContent = `Pregunta ${q.n} de ${testData.questions.length}`;
+      const total = testData.questions.length;
+      setHeader('test', `Pregunta ${q.n} de ${total}`, '', `Etapa ${stageIdx + 1} de ${stages.length}`);
+      setProgress(q.n / total);
       renderQuestion(v.stage, q, v.q, qs.length);
       back.textContent = 'Anterior';
       back.onclick = () => goBack();
@@ -492,7 +588,8 @@ async function boot(root: HTMLElement) {
     }
 
     // done
-    title.textContent = 'Etapa completada';
+    setStepper(v.stage, true);
+    setHeader('end', 'Etapa completada', copy?.name);
     renderStageDone(v.stage);
   }
 
