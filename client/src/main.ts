@@ -470,7 +470,14 @@ async function boot(root: HTMLElement) {
 
     const buttons = el('div', 'result-actions');
     buttons.append(download, share);
-    card.append(picture ?? emoji, el('p', 'result-label', 'Tu personalidad es'), el('h2', 'result-name', p.name), el('p', 'result-desc', p.description), sp, buttons);
+    const text = el('div', 'result-text');
+    text.append(el('p', 'result-label', 'Tu personalidad es'), el('h2', 'result-name', p.name), el('p', 'result-desc', p.description), sp);
+    // the personality picture already contains all the text, so the text stays only for screen readers
+    if (picture) {
+      card.classList.add('has-picture');
+      picture.alt = '';
+    }
+    card.append(picture ?? emoji, text, buttons);
     panel.replaceChildren(card);
     panel.scrollTop = 0;
     back.hidden = true;

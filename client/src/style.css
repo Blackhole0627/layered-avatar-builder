@@ -1029,6 +1029,27 @@ a:focus-visible {
   border-radius: var(--radius-card);
 }
 
+.result.has-picture {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.result.has-picture .result-image {
+  max-width: 480px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.result.has-picture .result-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .result-label {
   margin: 12px 0 2px;
   font-size: 0.85rem;
