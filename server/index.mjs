@@ -225,6 +225,15 @@ async function handle(req, res) {
     return send(res, 200, PUBLIC_TEST, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-cache' });
   }
 
+  // temporary: reports of the demo link recorder (client/src/diag.ts)
+  if (path === '/api/diag' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (/^demo-[a-z0-9]{1,40}$/.test(body?.id) && Array.isArray(body.log)) {
+      for (const line of body.log.slice(0, 80)) console.log(`diag ${body.id} ${String(line).replace(/[^\x20-\x7e]/g, ' ').slice(0, 260)}`);
+    }
+    return json(res, 200, { ok: true });
+  }
+
   let m = path.match(/^\/api\/session\/([^/]+)$/);
   if (m) {
     const id = decodeURIComponent(m[1]);
