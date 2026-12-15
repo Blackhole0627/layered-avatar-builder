@@ -22,6 +22,8 @@ Requires Node 24 (uses the built-in `node:sqlite`).
 
 Example: `https://<domain>/?id=12345&etapa=2`
 
+`?id=demo` starts from zero on every visit (it creates a new `demo-…` user each time), for demos and tests.
+
 ## Messages to the host page
 
 When embedded, the app sends `postMessage` events to the parent window:

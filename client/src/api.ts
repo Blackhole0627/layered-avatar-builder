@@ -7,11 +7,20 @@ declare global {
 }
 
 const base = import.meta.env.BASE_URL;
+const DEMO_ID = 'demo';
 
 /** The user ID comes from the URL. The parameter name is set on the server (default "id"). */
 export function userIdFromUrl(): string | null {
   const name = window.__CFG?.idParam || 'id';
   const id = new URLSearchParams(location.search).get(name)?.trim() ?? '';
+  if (id === DEMO_ID) {
+    // every visit to the demo link is a new user; the URL keeps the new ID so a reload resumes it
+    const fresh = `${DEMO_ID}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const url = new URL(location.href);
+    url.searchParams.set(name, fresh);
+    history.replaceState(null, '', url);
+    return fresh;
+  }
   return /^[A-Za-z0-9._@-]{1,100}$/.test(id) ? id : null;
 }
 
