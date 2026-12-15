@@ -1,23 +1,48 @@
 import type { Box, LayerRef } from './types';
 
 const cache = new Map<string, Promise<HTMLImageElement>>();
+const IMAGE_TIMEOUT = 10000;
 
+function tryImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const fail = () => {
+      clearTimeout(timer);
+      img.onload = img.onerror = null;
+      img.src = ''; // cancels a request that never came back
+      reject(new Error(`could not load ${src}`));
+    };
+    const timer = window.setTimeout(fail, IMAGE_TIMEOUT);
+    img.decoding = 'async';
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = fail;
+    img.src = src;
+  });
+}
+
+/** Loads a picture once and shares it. A picture that hangs or fails is requested again. */
 export function loadImage(src: string): Promise<HTMLImageElement> {
   let p = cache.get(src);
   if (!p) {
-    p = new Promise((resolve, reject) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => resolve(img);
-      img.onerror = () => {
-        cache.delete(src);
-        reject(new Error(`could not load ${src}`));
-      };
-      img.src = src;
-    });
+    p = tryImage(src)
+      .catch(() => tryImage(src))
+      .catch(() => tryImage(src));
+    p.catch(() => cache.delete(src));
     cache.set(src, p);
   }
   return p;
+}
+
+/** Loads pictures in the background, in order and a few at a time, so they never block the saves. */
+export function preload(sources: string[]) {
+  const queue = [...new Set(sources)];
+  const worker = async () => {
+    for (let src = queue.shift(); src; src = queue.shift()) await loadImage(src).catch(() => null);
+  };
+  for (let i = 0; i < 3; i++) void worker();
 }
 
 /** Draws the stacked layers on a canvas that keeps the artwork's aspect ratio and stays sharp on high density screens. */
@@ -37,14 +62,38 @@ export class AvatarCanvas {
   async draw(layers: LayerRef[]): Promise<void> {
     this.last = layers;
     const token = ++this.token;
-    const images = await Promise.all(layers.map((l) => loadImage(this.resolve(l.src)).catch(() => null)));
+    const images: Array<HTMLImageElement | null> = layers.map(() => null);
+    const all = Promise.all(
+      layers.map(async (l, i) => {
+        images[i] = await loadImage(this.resolve(l.src)).catch(() => null);
+      }),
+    ).then(() => true);
+    // slow connection: show the layers that are ready instead of an empty scene
+    const ready = await Promise.race([all, new Promise<false>((r) => setTimeout(() => r(false), 500))]);
+    if (!ready) {
+      if (token === this.token && this.needsPaint() && images.some(Boolean)) this.paint(images, token);
+      await all;
+    }
     if (token !== this.token) return; // a newer selection already started drawing
+    this.paint(images, token);
+  }
 
+  private size() {
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const width = Math.max(1, Math.round(rect.width * dpr));
     const height = Math.max(1, Math.round(rect.height * dpr));
+    return { width, height };
+  }
 
+  /** True when the canvas is empty or has a size from another layout. */
+  private needsPaint() {
+    const { width, height } = this.size();
+    return !this.drawn || this.canvas.width !== width || this.canvas.height !== height;
+  }
+
+  private paint(images: Array<HTMLImageElement | null>, token: number) {
+    const { width, height } = this.size();
     const resized = this.canvas.width !== width || this.canvas.height !== height;
 
     // fit the artwork inside the box (never stretched), centered

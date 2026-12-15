@@ -79,11 +79,14 @@ systemctl daemon-reload
 systemctl enable avatar
 
 # Caddy: HTTPS certificates are requested and renewed automatically
-# HTTP/3 stays off: the firewall only opens TCP, and "Alt-Svc: clear" makes browsers forget it
+# HTTP/1.1 with one connection per request: when a phone silently loses its connection, a retry
+# always opens a new one instead of waiting on a dead one. "Alt-Svc: clear" makes browsers forget HTTP/3.
 {
-  printf '{\n\tservers {\n\t\tprotocols h1 h2\n\t}\n}\n\n'
+  printf '{\n\tservers {\n\t\tprotocols h1\n\t}\n}\n\n'
   printf '%s {\n' "$(echo "$@" | sed 's/ /, /g')"
   printf '\theader Alt-Svc clear\n'
+  printf '\theader Connection close\n'
+  printf '\tlog {\n\t\toutput file /var/log/caddy/access.log {\n\t\t\troll_size 20MiB\n\t\t\troll_keep 3\n\t\t\troll_keep_for 168h\n\t\t}\n\t}\n'
   printf '\tencode zstd gzip\n'
   printf '\treverse_proxy 127.0.0.1:3000\n'
   printf '}\n'

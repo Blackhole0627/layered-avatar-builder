@@ -1,7 +1,7 @@
 import './style.css';
 import { avatarPngUrl, fetchSession, fetchTest, load, Saver, userIdFromUrl, type SaveStatus } from './api';
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
-import { AvatarCanvas, drawThumb, loadImage } from './renderer';
+import { AvatarCanvas, drawThumb, loadImage, preload } from './renderer';
 import { categoryIcon, icon, STAGE_ICONS } from './icons';
 import type { AvatarState, Category, Manifest, Option, Personality, Progress, Question, Session, StageProgress, TestData, Variant } from './types';
 
@@ -176,7 +176,7 @@ async function boot(root: HTMLElement) {
 
   const avatar = new AvatarCanvas(canvas, manifest.canvas, asset);
 
-  const statusText: Record<SaveStatus, string> = { idle: '', saving: 'Guardando…', saved: 'Guardado', error: 'Sin conexión, reintentando' };
+  const statusText: Record<SaveStatus, string> = { idle: '', saving: 'Guardando…', saved: 'Guardado', error: 'Sin conexión' };
   saver.onStatus = (s) => {
     status.replaceChildren(...(s === 'saved' ? [iconSpan(icon('check'))] : []), statusText[s]);
     status.dataset.state = s;
@@ -196,12 +196,30 @@ async function boot(root: HTMLElement) {
     saveAvatar();
   };
 
-  const preloadStage = (stage: number) => {
-    for (const cat of stageCats(stage)) {
-      for (const o of cat.options) for (const v of o.variants) for (const l of v.layers) void loadImage(asset(l.src)).catch(() => null);
-    }
-    for (const q of questionsOf(stage)) for (const o of q.options) if (o.image) void loadImage(asset(o.image)).catch(() => null);
+  /** Everything the user will need from this stage on: first the avatar of all stages, then the questions in order. */
+  const preloadFrom = (stage: number) => {
+    const layers = (cats: Category[]) => cats.flatMap((c) => c.options.flatMap((o) => o.variants.flatMap((v) => v.layers.map((l) => l.src))));
+    const todo = single ? [stage] : stages.slice(stages.indexOf(stage));
+    preload(
+      [
+        ...resolveLayers(manifest, state, lastStage).map((l) => l.src),
+        ...todo.flatMap((s) => layers(stageCats(s))),
+        ...todo.flatMap(questionsOf).flatMap((q) => [q.image, ...q.options.map((o) => o.image)]),
+      ]
+        .filter((src): src is string => !!src)
+        .map(asset),
+    );
   };
+
+  /** Shows a picture when it has really arrived (a request that hangs is made again). */
+  const showWhenLoaded = (img: HTMLImageElement, src: string) =>
+    loadImage(asset(src)).then(
+      () => {
+        img.src = asset(src);
+        return true;
+      },
+      () => false,
+    );
 
   function setProgress(fraction: number) {
     const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
@@ -365,7 +383,7 @@ async function boot(root: HTMLElement) {
     bubble.append(h);
     if (q.image) {
       const img = el('img', 'q-art');
-      img.src = asset(q.image);
+      void showWhenLoaded(img, q.image);
       img.alt = '';
       bubble.append(img);
       bubble.classList.add('has-art');
@@ -382,9 +400,8 @@ async function boot(root: HTMLElement) {
       b.setAttribute('aria-checked', String(answers[q.n] === o.key));
       if (o.image) {
         const img = el('img', 'answer-image');
-        img.src = asset(o.image);
         img.alt = '';
-        img.loading = 'lazy';
+        void showWhenLoaded(img, o.image);
         b.append(img);
       }
       b.append(el('span', 'answer-key', o.key.toUpperCase()), el('span', 'answer-text', o.text));
@@ -451,8 +468,6 @@ async function boot(root: HTMLElement) {
     let picture: HTMLImageElement | null = null;
     if (p.image) {
       picture = el('img', 'result-image');
-      picture.src = asset(p.image);
-      picture.alt = p.name;
     }
     const sp = el('p', 'result-power');
     sp.append(el('strong', '', 'Superpoder: '), p.superpower);
@@ -472,6 +487,11 @@ async function boot(root: HTMLElement) {
     if (picture) {
       card.classList.add('has-picture');
       picture.alt = '';
+      void showWhenLoaded(picture, p.image!).then((ok) => {
+        if (ok) return;
+        card.classList.remove('has-picture');
+        picture.replaceWith(emoji);
+      });
     }
     card.append(picture ?? emoji, text, buttons);
     panel.replaceChildren(card);
@@ -573,7 +593,6 @@ async function boot(root: HTMLElement) {
       back.textContent = 'Atrás';
       back.onclick = () => goBack();
       next.onclick = () => goNext();
-      preloadStage(v.stage);
       return;
     }
 
@@ -674,7 +693,9 @@ async function boot(root: HTMLElement) {
     return { kind: 'stage', stage: open, step: p?.step ?? 'avatar', q: p?.q ?? 0 };
   }
 
-  go(initialView());
+  const first = initialView();
+  go(first);
+  if (first.kind === 'stage' && first.step !== 'done') preloadFrom(first.stage);
   notify('ready', { stage: single ? etapaParam : null });
 }
 

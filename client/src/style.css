@@ -927,12 +927,20 @@ a:focus-visible {
 .answers.has-images .answer-text {
   font-size: 0.95rem;
   padding-right: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* only very long words are split on narrow phones */
+@supports (hyphenate-limit-chars: 11 5 5) {
+  .answers.has-images .answer-text {
+    hyphens: auto;
+    hyphenate-limit-chars: 11 5 5;
+  }
 }
 
 /* pictures that already contain the answer: letter centered, text only for screen readers */
 .answers.image-only {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 460px;
+  max-width: 560px;
   margin: 0 auto;
 }
 
