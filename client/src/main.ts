@@ -1,5 +1,5 @@
 import './style.css';
-import { avatarPngUrl, fetchSession, fetchTest, Saver, userIdFromUrl, type SaveStatus } from './api';
+import { avatarPngUrl, fetchSession, fetchTest, load, Saver, userIdFromUrl, type SaveStatus } from './api';
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage } from './renderer';
 import { categoryIcon, icon, STAGE_ICONS } from './icons';
@@ -48,11 +48,7 @@ const notify = (type: string, data: Record<string, unknown> = {}) => {
   if (window.parent !== window) window.parent.postMessage({ source: 'avatar', type, ...data }, '*');
 };
 
-async function loadManifest(): Promise<Manifest> {
-  const res = await fetch(asset('assets/manifest.json'), { cache: 'no-cache' });
-  if (!res.ok) throw new Error(`manifest ${res.status}`);
-  return res.json();
-}
+const loadManifest = () => load<Manifest>('assets/manifest.json', { cache: 'no-cache' });
 
 function showMessage(root: HTMLElement, title: string, text: string, retry = false) {
   const box = el('div', 'message');
@@ -601,19 +597,34 @@ async function boot(root: HTMLElement) {
   }
 
   async function finishStage(stage: number) {
+    const from = view;
     progress[stage] = { step: 'done', q: 0 };
     saver.queue({ progress: { [stage]: progress[stage] } }, 0);
-    next.disabled = true;
-    setNext(stage === lastStage ? 'Calculando…' : 'Guardando…', false);
-    await saver.flush();
-    notify('stage-complete', { stage });
 
-    if (stage !== lastStage) {
-      if (single) go({ kind: 'stage', stage, step: 'done', q: 0 });
-      else go({ kind: 'stage', stage: stages[stages.indexOf(stage) + 1], step: 'avatar', q: 0 });
+    // all stages in a row: move on right away, the save goes on in the background
+    if (stage !== lastStage && !single) {
+      void saver.flush().then(() => notify('stage-complete', { stage }));
+      go({ kind: 'stage', stage: stages[stages.indexOf(stage) + 1], step: 'avatar', q: 0 });
       return;
     }
-    go(result ? { kind: 'result' } : { kind: 'missing' });
+
+    // the next screen needs the server (result) or tells the user that everything is saved
+    panel.inert = true;
+    back.disabled = true;
+    next.disabled = true;
+    setNext(stage === lastStage ? 'Calculando…' : 'Guardando…', false);
+    const saved = await saver.flush();
+    panel.inert = false;
+    back.disabled = false;
+    if (view !== from) return;
+    if (!saved) {
+      next.disabled = false;
+      setNext('Intentar de nuevo', false);
+      return;
+    }
+    notify('stage-complete', { stage });
+    if (stage !== lastStage) go({ kind: 'stage', stage, step: 'done', q: 0 });
+    else go(result ? { kind: 'result' } : { kind: 'missing' });
   }
 
   function goNext() {

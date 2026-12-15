@@ -79,8 +79,11 @@ systemctl daemon-reload
 systemctl enable avatar
 
 # Caddy: HTTPS certificates are requested and renewed automatically
+# HTTP/3 stays off: the firewall only opens TCP, and "Alt-Svc: clear" makes browsers forget it
 {
+  printf '{\n\tservers {\n\t\tprotocols h1 h2\n\t}\n}\n\n'
   printf '%s {\n' "$(echo "$@" | sed 's/ /, /g')"
+  printf '\theader Alt-Svc clear\n'
   printf '\tencode zstd gzip\n'
   printf '\treverse_proxy 127.0.0.1:3000\n'
   printf '}\n'
