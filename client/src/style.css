@@ -962,6 +962,61 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+/* the picture has not arrived yet: written answer visible, soft loading color; without picture if it never arrives */
+.answers.image-only .answer.no-picture {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+}
+
+.answers.image-only .answer.no-picture .answer-key {
+  margin-left: 5px;
+}
+
+.answers.image-only .answer.no-picture .answer-text {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
+.answer.no-picture .answer-image {
+  animation: waiting 1.2s ease-in-out infinite alternate;
+}
+
+.answer.picture-failed {
+  padding-top: 14px;
+}
+
+.answer.picture-failed .answer-image {
+  display: none;
+}
+
+.answer.nudge {
+  animation: nudge 0.45s ease-in-out;
+}
+
+.primary.waiting {
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+@keyframes waiting {
+  to {
+    background: var(--lilac-soft);
+  }
+}
+
+@keyframes nudge {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
 /* ---------- stage done, missing answers, messages ---------- */
 .done,
 .message {

@@ -397,6 +397,7 @@ async function boot(root: HTMLElement) {
     if (q.imageOnly) list.classList.add('image-only');
     list.setAttribute('role', 'radiogroup');
     list.setAttribute('aria-labelledby', h.id);
+    const nextLabel = idx < total - 1 ? 'Siguiente' : stage === lastStage && !single ? 'Ver mi resultado' : 'Terminar';
     const buttons = q.options.map((o) => {
       const b = button('answer');
       b.setAttribute('role', 'radio');
@@ -404,7 +405,13 @@ async function boot(root: HTMLElement) {
       if (o.image) {
         const img = el('img', 'answer-image');
         img.alt = '';
-        void showWhenLoaded(img, o.image);
+        // slow connection: show the written answer until the picture arrives
+        const late = window.setTimeout(() => b.classList.add('no-picture'), 400);
+        void showWhenLoaded(img, o.image).then((ok) => {
+          clearTimeout(late);
+          b.classList.toggle('no-picture', !ok);
+          b.classList.toggle('picture-failed', !ok);
+        });
         b.append(img);
       }
       b.append(el('span', 'answer-key', o.key.toUpperCase()), el('span', 'answer-text', o.text));
@@ -413,7 +420,8 @@ async function boot(root: HTMLElement) {
         answers[q.n] = o.key;
         buttons.forEach((x, i) => x.setAttribute('aria-checked', String(q.options[i].key === o.key)));
         replay(b, 'pop');
-        next.disabled = false;
+        next.classList.remove('waiting');
+        setNext(nextLabel);
         saver.queue({ answers: { [q.n]: o.key } }, 300);
         clearTimeout(advanceTimer);
         advanceTimer = window.setTimeout(() => goNext(), 520);
@@ -424,8 +432,8 @@ async function boot(root: HTMLElement) {
     wrap.append(list);
     panel.replaceChildren(wrap);
     panel.scrollTop = 0;
-    next.disabled = !answers[q.n];
-    setNext(idx < total - 1 ? 'Siguiente' : stage === lastStage && !single ? 'Ver mi resultado' : 'Terminar');
+    next.classList.toggle('waiting', !answers[q.n]);
+    setNext(nextLabel);
   }
 
   // ---------- end screens ----------
@@ -557,6 +565,7 @@ async function boot(root: HTMLElement) {
     back.hidden = false;
     next.hidden = false;
     next.disabled = false;
+    next.classList.remove('waiting');
     back.onclick = null;
     next.onclick = null;
 
@@ -661,7 +670,12 @@ async function boot(root: HTMLElement) {
       return;
     }
     if (step === 'test') {
-      if (!answers[qs[q].n]) return;
+      if (!answers[qs[q].n]) {
+        // pressed without an answer: say what is missing instead of doing nothing
+        setNext('Elige una opción', false);
+        panel.querySelectorAll<HTMLElement>('.answer').forEach((b) => replay(b, 'nudge'));
+        return;
+      }
       if (q < qs.length - 1) go({ kind: 'stage', stage, step: 'test', q: q + 1 });
       else void finishStage(stage);
     }
