@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 npm run build
 OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
+trap 'rm -rf "$OUT" 2>/dev/null || true' EXIT
 mkdir -p "$OUT/public" "$OUT/.vercel"
 cp -r dist/. "$OUT/public/"
 find "$OUT/public/assets/layers" -name '*.png' -delete # only the server needs the originals
