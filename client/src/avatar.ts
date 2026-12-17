@@ -5,7 +5,7 @@ export function defaultState(manifest: Manifest): AvatarState {
   for (const cat of manifest.categories) {
     state[cat.id] = {
       option: cat.kind === 'layer' && cat.required ? (cat.defaultOption ?? cat.options[0]?.id ?? null) : null,
-      color: cat.colors[0]?.id ?? null,
+      color: cat.defaultColor ?? cat.colors[0]?.id ?? null,
     };
   }
   return state;
@@ -22,12 +22,13 @@ export function variantFor(option: Option, color: string | null): Variant {
 
 /** All layers to draw for the stages reached so far, sorted back to front. */
 export function resolveLayers(manifest: Manifest, state: AvatarState, maxStage: number): LayerRef[] {
-  const layers: LayerRef[] = [];
-  for (const cat of manifest.categories) {
-    if (cat.kind !== 'layer' || cat.stage > maxStage) continue;
-    const option = cat.options.find((o) => o.id === state[cat.id]?.option);
-    if (!option) continue;
-    layers.push(...variantFor(option, colorFor(cat, state)).layers);
-  }
-  return layers.sort((a, b) => a.z - b.z);
+  const chosen = manifest.categories
+    .filter((cat) => cat.kind === 'layer' && cat.stage <= maxStage)
+    .map((cat) => ({ cat, option: cat.options.find((o) => o.id === state[cat.id]?.option) }));
+  const hidden = new Set(chosen.flatMap(({ option }) => option?.hides ?? []));
+  const applies = (rule: Record<string, string>) => Object.entries(rule).every(([cat, option]) => state[cat]?.option === option);
+  return chosen
+    .flatMap(({ cat, option }) => (option && !hidden.has(cat.id) ? variantFor(option, colorFor(cat, state)).layers : []))
+    .filter((l) => (!l.when || applies(l.when)) && !(l.unless && applies(l.unless)))
+    .sort((a, b) => a.z - b.z);
 }

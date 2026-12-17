@@ -8,6 +8,10 @@ export interface Box {
 export interface LayerRef {
   src: string;
   z: number;
+  /** Drawn only while these categories have these options (category id -> option id). */
+  when?: Record<string, string>;
+  /** Not drawn while these categories have these options. */
+  unless?: Record<string, string>;
 }
 
 export interface Variant {
@@ -19,6 +23,8 @@ export interface Variant {
 export interface Option {
   id: string;
   label: string;
+  /** Categories this piece covers completely, e.g. a dress replaces the top. */
+  hides?: string[];
   variants: Variant[];
 }
 
@@ -31,12 +37,14 @@ export interface ColorDef {
 export interface Category {
   id: string;
   label: string;
+  title?: string;
   stage: number;
   kind: 'color' | 'layer';
   colorFrom?: string;
   /** Always drawn, never shown as a tab (e.g. the base body). */
   fixed?: boolean;
   defaultOption?: string;
+  defaultColor?: string;
   required: boolean;
   options: Option[];
   colors: ColorDef[];

@@ -24,24 +24,28 @@ export function resolveLayers(manifest, avatar) {
   for (const cat of manifest.categories) {
     const def = {
       option: cat.kind === 'layer' && cat.required ? (cat.defaultOption ?? cat.options[0]?.id ?? null) : null,
-      color: cat.colors[0]?.id ?? null,
+      color: cat.defaultColor ?? cat.colors[0]?.id ?? null,
     };
     const saved = avatar[cat.id];
     state[cat.id] = {
-      option: saved && (saved.option !== null || !cat.required) ? saved.option : def.option,
-      color: saved?.color ?? def.color,
+      option: saved && (saved.option === null ? !cat.required : cat.options.some((o) => o.id === saved.option)) ? saved.option : def.option,
+      color: cat.colors.some((c) => c.id === saved?.color) ? saved.color : def.color,
     };
   }
-  const layers = [];
-  for (const cat of manifest.categories) {
-    if (cat.kind !== 'layer') continue;
-    const option = cat.options.find((o) => o.id === state[cat.id].option);
-    if (!option) continue;
+  const chosen = manifest.categories
+    .filter((cat) => cat.kind === 'layer')
+    .map((cat) => ({ cat, option: cat.options.find((o) => o.id === state[cat.id].option) }));
+  const hidden = new Set(chosen.flatMap(({ option }) => option?.hides ?? []));
+  const applies = (rule) => Object.entries(rule).every(([cat, option]) => state[cat]?.option === option);
+  const layersOf = ({ cat, option }) => {
+    if (!option || hidden.has(cat.id)) return [];
     const color = cat.colorFrom ? state[cat.colorFrom]?.color : state[cat.id].color;
-    const variant = option.variants.find((v) => v.color === color) ?? option.variants[0];
-    layers.push(...variant.layers);
-  }
-  return layers.sort((a, b) => a.z - b.z);
+    return (option.variants.find((v) => v.color === color) ?? option.variants[0]).layers;
+  };
+  return chosen
+    .flatMap(layersOf)
+    .filter((l) => (!l.when || applies(l.when)) && !(l.unless && applies(l.unless)))
+    .sort((a, b) => a.z - b.z);
 }
 
 const OUT_WIDTH = 800;

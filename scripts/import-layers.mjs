@@ -50,6 +50,7 @@ for (const file of files) {
 const dupes = plan.map((p) => p.target).filter((t, i, a) => a.indexOf(t) !== i);
 if (dupes.length) throw new Error(`two files map to the same name: ${[...new Set(dupes)].join(', ')}`);
 
+if (!plan.length) throw new Error('no file matches the "import" rules in assets.config.json, nothing was changed');
 await rm(config.layersDir, { recursive: true, force: true });
 await mkdir(config.layersDir, { recursive: true });
 for (const { file, target } of plan) await copyFile(file, join(config.layersDir, target));

@@ -42,7 +42,7 @@ const replay = (node: HTMLElement, className: string) => {
   node.classList.add(className);
 };
 
-const mainLayer = (v: Variant) => v.layers.find((l) => !l.src.includes('__')) ?? v.layers[0];
+const pieceLayers = (v: Variant) => v.layers.filter((l) => !l.when).map((l) => asset(l.src));
 
 /** Tells the host platform (when embedded) what happened, so it can move on. */
 const notify = (type: string, data: Record<string, unknown> = {}) => {
@@ -201,13 +201,15 @@ async function boot(root: HTMLElement) {
 
   /** Everything the user will need from this stage on: first the avatar of all stages, then the questions in order. */
   const preloadFrom = (stage: number) => {
-    const layers = (cats: Category[]) => cats.flatMap((c) => c.options.flatMap((o) => o.variants.flatMap((v) => v.layers.map((l) => l.src))));
+    const srcs = (variants: Variant[]) => variants.flatMap((v) => v.layers.map((l) => l.src));
+    const options = (s: number) => stageCats(s).flatMap((c) => c.options.map((o) => ({ shown: variantFor(o, colorFor(c, state)), all: o.variants })));
     const todo = single ? [stage] : stages.slice(stages.indexOf(stage));
     preload(
       [
         ...resolveLayers(manifest, state, lastStage).map((l) => l.src),
-        ...todo.flatMap((s) => layers(stageCats(s))),
+        ...todo.flatMap((s) => srcs(options(s).map((o) => o.shown))),
         ...todo.flatMap(questionsOf).flatMap((q) => [q.image, ...q.options.map((o) => o.image)]),
+        ...todo.flatMap((s) => srcs(options(s).flatMap((o) => o.all))), // the other colors
       ]
         .filter((src): src is string => !!src)
         .map(asset),
@@ -257,7 +259,10 @@ async function boot(root: HTMLElement) {
 
   function swatchRow(cat: Category, big: boolean, stage: number, onPick: () => void) {
     const row = el('div', big ? 'swatches big' : 'swatches');
-    const buttons = cat.colors.map((c) => {
+    // each garment comes in its own colors
+    const option = cat.options.find((o) => o.id === state[cat.id].option);
+    const colors = option ? cat.colors.filter((c) => option.variants.some((v) => v.color === c.id)) : cat.colors;
+    const buttons = colors.map((c) => {
       const b = button('swatch');
       b.style.setProperty('--swatch', c.hex);
       b.setAttribute('aria-label', c.label);
@@ -266,7 +271,7 @@ async function boot(root: HTMLElement) {
       if (big) b.append(el('span', 'swatch-label', c.label));
       b.addEventListener('click', () => {
         state[cat.id].color = c.id;
-        buttons.forEach((x, i) => x.setAttribute('aria-pressed', String(cat.colors[i].id === c.id)));
+        buttons.forEach((x, i) => x.setAttribute('aria-pressed', String(colors[i].id === c.id)));
         replay(b, 'pop');
         changed(stage);
         onPick();
@@ -319,7 +324,7 @@ async function boot(root: HTMLElement) {
     if (!cat) return;
 
     if (cat.kind === 'color') {
-      panel.append(section(`Elige tu ${cat.label.toLowerCase()}`), swatchRow(cat, true, stage, () => {}));
+      panel.append(section(cat.title ?? `Elige tu ${cat.label.toLowerCase()}`), swatchRow(cat, true, stage, () => {}));
       return;
     }
 
@@ -328,15 +333,24 @@ async function boot(root: HTMLElement) {
       const color = colorFor(cat, state);
       for (const [thumb, o] of thumbs) {
         const v = variantFor(o, color);
-        void drawThumb(thumb, asset(mainLayer(v).src), v.bbox);
+        void drawThumb(thumb, pieceLayers(v), v.bbox);
       }
     };
 
-    if (cat.colors.length > 1) panel.append(swatchRow(cat, false, stage, drawThumbs));
+    let swatches = cat.colors.length > 1 ? swatchRow(cat, false, stage, drawThumbs) : null;
+    if (swatches) panel.append(swatches);
 
     const buttons: HTMLButtonElement[] = [];
     const select = (b: HTMLButtonElement, id: string | null) => {
       state[cat.id].option = id;
+      const option = cat.options.find((o) => o.id === id);
+      if (swatches && option) {
+        if (!option.variants.some((v) => v.color === state[cat.id].color)) state[cat.id].color = option.variants[0].color;
+        const row = swatchRow(cat, false, stage, drawThumbs);
+        swatches.replaceWith(row);
+        swatches = row;
+        drawThumbs();
+      }
       for (const x of buttons) x.setAttribute('aria-pressed', String(x.dataset.id === (id ?? '')));
       replay(b, 'pop');
       changed(stage);

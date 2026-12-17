@@ -147,10 +147,12 @@ export class AvatarCanvas {
   }
 }
 
-/** Draws only the visible part of a layer (its bounding box) centered in a small thumbnail canvas. */
-export async function drawThumb(canvas: HTMLCanvasElement, src: string, box: Box): Promise<void> {
-  const img = await loadImage(src).catch(() => null);
-  if (!img) return;
+/** Draws only the visible part of a piece (its bounding box) centered in a small thumbnail canvas. */
+export async function drawThumb(canvas: HTMLCanvasElement, srcs: string[], box: Box): Promise<void> {
+  const token = String(Number(canvas.dataset.token ?? 0) + 1);
+  canvas.dataset.token = token;
+  const images = await Promise.all(srcs.map((src) => loadImage(src).catch(() => null)));
+  if (!images.some(Boolean) || canvas.dataset.token !== token) return; // another color was chosen meanwhile
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const size = Math.round((canvas.clientWidth || 88) * dpr);
   canvas.width = size;
@@ -163,5 +165,5 @@ export async function drawThumb(canvas: HTMLCanvasElement, src: string, box: Box
   const h = box.h * scale;
   ctx.clearRect(0, 0, size, size);
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, box.x, box.y, box.w, box.h, (size - w) / 2, (size - h) / 2, w, h);
+  for (const img of images) if (img) ctx.drawImage(img, box.x, box.y, box.w, box.h, (size - w) / 2, (size - h) / 2, w, h);
 }

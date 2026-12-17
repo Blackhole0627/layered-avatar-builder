@@ -3,6 +3,8 @@
 //   categoria_pieza_color.png        e.g. cabello_largo_negro.png
 //   categoria_pieza.png              piece without color variants, e.g. fondo_playa.png
 //   categoria_pieza_color__parte.png extra part with its own depth, e.g. cabello_largo_negro__atras.png
+// A part listed in the category's "when" replaces the main layer while another category has a given option.
+// "hides" lists the categories a piece covers completely (a dress replaces the top).
 // For categories with "colorFrom" (e.g. cuerpo uses piel) the color token is the color id of that group (tono1, tono2...).
 import { existsSync, statSync } from 'node:fs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
@@ -50,8 +52,9 @@ for (const file of files) {
     if (!group?.colors[color]) warnings.push(`${file}: color "${color}" is not in group ${cat.colorFrom}`);
   }
 
-  const z = part ? (cat.parts?.[part] ?? cat.z - 1) : cat.z;
-  if (part && cat.parts?.[part] === undefined) warnings.push(`${file}: part "${part}" has no depth in config, using ${z}`);
+  const when = part ? cat.when?.[part] : undefined;
+  const z = when ? cat.z : part ? (cat.parts?.[part] ?? cat.z - 1) : cat.z;
+  if (part && !when && cat.parts?.[part] === undefined) warnings.push(`${file}: part "${part}" has no depth in config, using ${z}`);
 
   // the browser and the server render use a much lighter WebP copy; the PNG stays as the source
   const webp = `${file.slice(0, -4)}.webp`;
@@ -66,14 +69,18 @@ for (const file of files) {
   const byColor = byPiece.get(pieceId) ?? new Map();
   const key = color ?? '';
   const variant = byColor.get(key) ?? { color, layers: [], bbox: null };
-  variant.layers.push({ src: posix.join('assets/layers', webp), z });
+  variant.layers.push({ src: posix.join('assets/layers', webp), z, when });
 
-  if (!part) {
+  if (!when) {
     try {
       const { info } = await sharp(path).trim().toBuffer({ resolveWithObject: true });
-      variant.bbox = { x: -(info.trimOffsetLeft ?? 0), y: -(info.trimOffsetTop ?? 0), w: info.width, h: info.height };
+      const b = { x: -(info.trimOffsetLeft ?? 0), y: -(info.trimOffsetTop ?? 0), w: info.width, h: info.height };
+      const a = variant.bbox ?? b;
+      const x = Math.min(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      variant.bbox = { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
     } catch {
-      variant.bbox = { x: 0, y: 0, w: meta.width, h: meta.height };
+      variant.bbox ??= { x: 0, y: 0, w: meta.width, h: meta.height };
     }
   }
 
@@ -81,6 +88,10 @@ for (const file of files) {
   byPiece.set(pieceId, byColor);
   pieces.set(catId, byPiece);
 }
+
+// colors are shown in the order of the swatches in the config
+const swatchOrder = Object.keys(config.swatches);
+const bySwatch = (a, b) => swatchOrder.indexOf(a) - swatchOrder.indexOf(b) || naturalSort(a, b);
 
 const colorDef = (id) => {
   const hex = config.swatches[id] ?? '#cccccc';
@@ -95,6 +106,7 @@ for (const cat of config.categories) {
     categories.push({
       id: cat.id,
       label: cat.label,
+      title: cat.title,
       stage: cat.stage,
       kind: 'color',
       required: true,
@@ -112,18 +124,20 @@ for (const cat of config.categories) {
   const options = [...byPiece.entries()].map(([id, byColor]) => {
     const variants = [...byColor.values()].sort((a, b) => naturalSort(a.color ?? '', b.color ?? ''));
     for (const v of variants) {
+      const swap = v.layers.find((l) => l.when);
+      if (swap) for (const l of v.layers) if (!l.src.includes('__')) l.unless = swap.when;
       v.layers.sort((a, b) => a.z - b.z);
       if (!v.bbox) {
         warnings.push(`${cat.id}_${id}_${v.color}: only extra parts, no main layer`);
         v.bbox = { x: 0, y: 0, w: canvas.width, h: canvas.height };
       }
     }
-    return { id, label: pretty(id), variants };
+    return { id, label: pretty(id), hides: cat.hides?.[id], variants };
   });
 
   const ownColors = cat.colorFrom
     ? []
-    : [...new Set(options.flatMap((o) => o.variants.map((v) => v.color)).filter(Boolean))].sort(naturalSort).map(colorDef);
+    : [...new Set(options.flatMap((o) => o.variants.map((v) => v.color)).filter(Boolean))].sort(bySwatch).map(colorDef);
 
   if (cat.default && !options.some((o) => o.id === cat.default)) warnings.push(`category "${cat.id}": default "${cat.default}" not found`);
 
@@ -135,6 +149,7 @@ for (const cat of config.categories) {
     colorFrom: cat.colorFrom,
     fixed: cat.fixed ? true : undefined,
     defaultOption: options.some((o) => o.id === cat.default) ? cat.default : undefined,
+    defaultColor: ownColors.some((c) => c.id === cat.defaultColor) ? cat.defaultColor : undefined,
     required: Boolean(cat.required),
     options,
     colors: ownColors,

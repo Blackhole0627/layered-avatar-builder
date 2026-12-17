@@ -490,15 +490,17 @@ a:focus-visible {
 
 .swatches {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
-  margin: 12px 0 2px;
+  gap: 9px;
+  margin: 10px 4px 0;
 }
 
+/* all the colors of a garment stay in one row */
 .swatch {
-  width: 40px;
-  height: 40px;
+  flex: 0 1 40px;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
   border-radius: 50%;
   border: 3px solid var(--white);
   background: var(--swatch);
@@ -520,8 +522,7 @@ a:focus-visible {
 
 .swatches.big .swatch {
   position: relative;
-  width: 62px;
-  height: 62px;
+  flex-basis: 62px;
   margin-bottom: 26px;
 }
 
@@ -534,6 +535,19 @@ a:focus-visible {
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--muted);
+}
+
+/* with a row of colors above, the cards leave room for it */
+.swatches + .carousel {
+  margin-top: 2px;
+}
+
+.swatches + .carousel .track {
+  padding: 12px 10px 10px;
+}
+
+.swatches + .carousel .option {
+  flex-basis: min(88px, calc((100% - 20px) / 3));
 }
 
 /* option cards in a scrolling row */
@@ -1272,7 +1286,22 @@ a:focus-visible {
   }
 
   .stage-card {
-    height: min(30dvh, 460px);
+    height: min(25dvh, 460px);
+  }
+
+  .swatches {
+    margin-top: 6px;
+  }
+}
+
+/* very short screens: the avatar and the options come first */
+@media (max-height: 600px) and (max-width: 859px) {
+  .app:not(.mode-test) .stepper {
+    display: none;
+  }
+
+  .app:not(.mode-test) .title {
+    font-size: 1.2rem;
   }
 }
 
