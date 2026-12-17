@@ -45,6 +45,8 @@ export interface Category {
   fixed?: boolean;
   defaultOption?: string;
   defaultColor?: string;
+  /** Part of the artwork shown while this category is being edited (e.g. the face). Without it, the whole body. */
+  zoom?: Box;
   required: boolean;
   options: Option[];
   colors: ColorDef[];

@@ -4,8 +4,10 @@
 //   categoria_pieza.png              piece without color variants, e.g. fondo_playa.png
 //   categoria_pieza_color__parte.png extra part with its own depth, e.g. cabello_largo_negro__atras.png
 // A part listed in the category's "when" replaces the main layer while another category has a given option.
+// "zoom" is the part of the canvas shown while the category is being edited (the face), without it the whole body.
 // "hides" lists the categories a piece covers completely (a dress replaces the top).
 // For categories with "colorFrom" (e.g. cuerpo uses piel) the color token is the color id of that group (tono1, tono2...).
+import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
@@ -69,7 +71,9 @@ for (const file of files) {
   const byColor = byPiece.get(pieceId) ?? new Map();
   const key = color ?? '';
   const variant = byColor.get(key) ?? { color, layers: [], bbox: null };
-  variant.layers.push({ src: posix.join('assets/layers', webp), z, when });
+  // the version makes browsers and the saved renders pick up a picture that changed under the same name
+  const version = createHash('sha1').update(await readFile(webpPath)).digest('hex').slice(0, 8);
+  variant.layers.push({ src: `${posix.join('assets/layers', webp)}?v=${version}`, z, when });
 
   if (!when) {
     try {
@@ -107,6 +111,7 @@ for (const cat of config.categories) {
       id: cat.id,
       label: cat.label,
       title: cat.title,
+      zoom: cat.zoom,
       stage: cat.stage,
       kind: 'color',
       required: true,
@@ -144,6 +149,7 @@ for (const cat of config.categories) {
   categories.push({
     id: cat.id,
     label: cat.label,
+    zoom: cat.zoom,
     stage: cat.stage,
     kind: 'layer',
     colorFrom: cat.colorFrom,

@@ -122,6 +122,7 @@
     {
       "id": "nariz",
       "label": "Nariz",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
       "z": 53,
       "stage": 1,
       "required": true,
@@ -130,6 +131,7 @@
     {
       "id": "ojos",
       "label": "Ojos",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
       "title": "Elige tu color de ojos",
       "kind": "color",
       "colorGroup": "ojos",
@@ -138,6 +140,7 @@
     {
       "id": "cejas",
       "label": "Cejas",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
       "title": "Elige el color de tus cejas",
       "kind": "color",
       "colorGroup": "cejas",
@@ -146,6 +149,7 @@
     {
       "id": "cabello",
       "label": "Cabello",
+      "zoom": { "x": 205, "y": 50, "w": 760, "h": 760 },
       "z": 60,
       "stage": 2,
       "required": true,

@@ -69,7 +69,7 @@ export async function renderAvatar({ manifest, avatar, assetsDir, cacheDir }) {
       <rect width="100%" height="100%" fill="url(#g)"/>
     </svg>`,
   );
-  const inputs = layers.map((l) => ({ input: join(assetsDir, l.src.replace(/^assets\//, '')) })).filter((l) => existsSync(l.input));
+  const inputs = layers.map((l) => ({ input: join(assetsDir, l.src.replace(/^assets\//, '').replace(/\?.*$/, '')) })).filter((l) => existsSync(l.input));
   const composed = await sharp(bg).composite(inputs).png().toBuffer();
   const png = await sharp(composed).resize({ width: OUT_WIDTH }).png({ compressionLevel: 9 }).toBuffer();
 

@@ -45,22 +45,41 @@ export function preload(sources: string[]) {
   for (let i = 0; i < 3; i++) void worker();
 }
 
-/** Draws the stacked layers on a canvas that keeps the artwork's aspect ratio and stays sharp on high density screens. */
+const FADE_MS = 160;
+const ZOOM_MS = 420;
+
+/** What the canvas shows: center and size of the visible square in artwork pixels, and how much of a portrait it is (0 to 1). */
+interface Camera {
+  cx: number;
+  cy: number;
+  size: number;
+  portrait: number;
+}
+
+/** Draws the stacked layers on a square canvas, whole body or a round close-up, sharp on high density screens. */
 export class AvatarCanvas {
   private token = 0;
-  private last: LayerRef[] = [];
   private drawn = false;
+  /** All layers in one picture at artwork size, so moving the camera only draws one image per frame. */
+  private flat: HTMLCanvasElement | null = null;
+  private old: HTMLCanvasElement | null = null;
+  private fadeStart = 0;
+  private camera: Camera;
+  private from: Camera;
+  private to: Camera;
+  private zoomStart = 0;
+  private frame = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private art: { width: number; height: number },
     private resolve: (src: string) => string,
   ) {
-    new ResizeObserver(() => void this.draw(this.last)).observe(canvas);
+    this.camera = this.from = this.to = this.cameraFor(null);
+    new ResizeObserver(() => this.render()).observe(canvas);
   }
 
   async draw(layers: LayerRef[]): Promise<void> {
-    this.last = layers;
     const token = ++this.token;
     const images: Array<HTMLImageElement | null> = layers.map(() => null);
     const all = Promise.all(
@@ -71,79 +90,139 @@ export class AvatarCanvas {
     // slow connection: show the layers that are ready instead of an empty scene
     const ready = await Promise.race([all, new Promise<false>((r) => setTimeout(() => r(false), 500))]);
     if (!ready) {
-      if (token === this.token && this.needsPaint() && images.some(Boolean)) this.paint(images, token);
+      if (token === this.token && !this.drawn && images.some(Boolean)) this.show(images);
       await all;
     }
     if (token !== this.token) return; // a newer selection already started drawing
-    this.paint(images, token);
+    this.show(images);
   }
 
-  private size() {
-    const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const width = Math.max(1, Math.round(rect.width * dpr));
-    const height = Math.max(1, Math.round(rect.height * dpr));
-    return { width, height };
+  /** Moves in on a part of the artwork, or back to the whole body with null. */
+  focus(box: Box | null) {
+    const to = this.cameraFor(box);
+    if (to.cx === this.to.cx && to.cy === this.to.cy && to.size === this.to.size) return;
+    this.to = to;
+    if (!this.drawn || this.still()) {
+      this.camera = this.from = to;
+      this.zoomStart = 0;
+    } else {
+      this.from = this.camera;
+      this.zoomStart = performance.now();
+    }
+    this.render();
   }
 
-  /** True when the canvas is empty or has a size from another layout. */
-  private needsPaint() {
-    const { width, height } = this.size();
-    return !this.drawn || this.canvas.width !== width || this.canvas.height !== height;
+  private cameraFor(box: Box | null): Camera {
+    const b = box ?? { x: 0, y: 0, w: this.art.width, h: this.art.height };
+    return { cx: b.x + b.w / 2, cy: b.y + b.h / 2, size: Math.max(b.w, b.h), portrait: box ? 1 : 0 };
   }
 
-  private paint(images: Array<HTMLImageElement | null>, token: number) {
-    const { width, height } = this.size();
-    const resized = this.canvas.width !== width || this.canvas.height !== height;
+  private still() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
 
-    // fit the artwork inside the box (never stretched), centered
-    const scale = Math.min(width / this.art.width, height / this.art.height);
-    const w = this.art.width * scale;
-    const h = this.art.height * scale;
-    const x = (width - w) / 2;
-    const y = (height - h) / 2;
-
-    const next = document.createElement('canvas');
-    next.width = width;
-    next.height = height;
-    const nctx = next.getContext('2d');
-    if (!nctx) return;
-    nctx.imageSmoothingQuality = 'high';
-    for (const img of images) if (img) nctx.drawImage(img, x, y, w, h);
-
-    const ctx = this.canvas.getContext('2d');
+  private show(images: Array<HTMLImageElement | null>) {
+    const next = this.old ?? document.createElement('canvas');
+    next.width = this.art.width; // also clears it
+    next.height = this.art.height;
+    const ctx = next.getContext('2d');
     if (!ctx) return;
+    for (const img of images) if (img) ctx.drawImage(img, 0, 0, this.art.width, this.art.height);
+    this.old = this.flat;
+    this.flat = next;
+    this.fadeStart = this.drawn && this.old && !this.still() ? performance.now() : 0;
+    this.drawn = true;
+    this.render();
+  }
 
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (resized || !this.drawn || reduceMotion) {
-      if (resized) {
-        this.canvas.width = width;
-        this.canvas.height = height;
-      }
-      ctx.clearRect(0, 0, width, height);
-      ctx.drawImage(next, 0, 0);
-      this.drawn = true;
-      return;
+  /** Paints now and keeps painting while a fade or a camera move is running. */
+  private render() {
+    cancelAnimationFrame(this.frame);
+    const now = performance.now();
+
+    const z = this.zoomStart ? Math.min(1, Math.max(0, now - this.zoomStart) / ZOOM_MS) : 1;
+    if (z < 1) {
+      const e = z < 0.5 ? 4 * z * z * z : 1 - (-2 * z + 2) ** 3 / 2;
+      const mix = (a: number, b: number) => a + (b - a) * e;
+      this.camera = {
+        cx: mix(this.from.cx, this.to.cx),
+        cy: mix(this.from.cy, this.to.cy),
+        size: mix(this.from.size, this.to.size),
+        portrait: mix(this.from.portrait, this.to.portrait),
+      };
+    } else {
+      this.camera = this.to;
+      this.zoomStart = 0;
     }
 
-    // short crossfade from the current frame to the new one
-    const prev = document.createElement('canvas');
-    prev.width = width;
-    prev.height = height;
-    prev.getContext('2d')?.drawImage(this.canvas, 0, 0);
-    const start = performance.now();
-    const step = (now: number) => {
-      if (token !== this.token) return;
-      const t = Math.min(1, (now - start) / 160);
-      ctx.clearRect(0, 0, width, height);
-      ctx.globalAlpha = 1 - t;
-      ctx.drawImage(prev, 0, 0);
-      ctx.globalAlpha = t;
-      ctx.drawImage(next, 0, 0);
+    const f = this.fadeStart ? Math.min(1, Math.max(0, now - this.fadeStart) / FADE_MS) : 1;
+    if (f === 1) this.fadeStart = 0;
+
+    this.paint(f);
+    if (z < 1 || f < 1) this.frame = requestAnimationFrame(() => this.render());
+  }
+
+  private paint(fade: number) {
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx || !this.flat) return;
+    // layout size, so the bounce animation does not count; zero while the avatar is hidden (it paints again when it comes back)
+    const { clientWidth, clientHeight } = this.canvas;
+    if (!clientWidth || !clientHeight) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const width = Math.round(clientWidth * dpr);
+    const height = Math.round(clientHeight * dpr);
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+
+    const { cx, cy, size, portrait } = this.camera;
+    // whole body: fits the box by height and width. Close-up: fills the circle.
+    const full = Math.min(width / this.art.width, height / this.art.height);
+    const side = Math.min(width, height);
+    const body = (full * Math.max(this.art.width, this.art.height)) / side; // 1 in a square box
+    const scale = (side / size) * (body + (1 - body) * portrait);
+    const x = width / 2 - cx * scale;
+    const y = height / 2 - cy * scale;
+    const w = this.art.width * scale;
+    const h = this.art.height * scale;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.save();
+    const ring = 4 * dpr;
+    const radius = side / 2 - ring / 2;
+    if (portrait > 0) {
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+      ctx.globalAlpha = portrait;
+      ctx.fillStyle = '#dff2fc';
+      ctx.fill();
       ctx.globalAlpha = 1;
-      if (t < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+      // the avatar is cut by a circle that closes in from outside the box while the camera moves
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, radius + (1 - portrait) * side * 0.4, 0, Math.PI * 2);
+      ctx.clip();
+    }
+    if (fade < 1 && this.old) {
+      ctx.globalAlpha = 1 - fade;
+      ctx.drawImage(this.old, x, y, w, h);
+      ctx.globalAlpha = fade;
+    }
+    ctx.drawImage(this.flat, x, y, w, h);
+    ctx.restore();
+    if (portrait > 0) {
+      ctx.globalAlpha = portrait;
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+      ctx.lineWidth = ring;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   }
 }
 

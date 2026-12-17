@@ -159,7 +159,6 @@ async function boot(root: HTMLElement) {
   const canvas = el('canvas', 'avatar');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Vista previa de tu avatar');
-  stageCard.style.aspectRatio = `${manifest.canvas.width} / ${manifest.canvas.height}`;
   stageCard.append(canvas);
   scene.append(el('span', 'blob'), el('span', 'floor'), stageCard, el('span', 'spark s1'), el('span', 'spark s2'), el('span', 'spark s3'));
   preview.append(scene);
@@ -319,6 +318,7 @@ async function boot(root: HTMLElement) {
 
   function renderOptions(stage: number) {
     const cat = manifest.categories.find((c) => c.id === active);
+    avatar.focus(cat?.zoom ?? null);
     panel.replaceChildren();
     panel.setAttribute('role', 'tabpanel');
     if (!cat) return;
@@ -572,6 +572,7 @@ async function boot(root: HTMLElement) {
   function go(v: View) {
     clearTimeout(advanceTimer);
     view = v;
+    if (v.kind !== 'stage' || v.step !== 'avatar') avatar.focus(null);
     trace(`go ${v.kind === 'stage' ? `${v.stage} ${v.step} ${v.q}` : v.kind}`);
     root.classList.toggle('mode-test', v.kind === 'stage' && v.step === 'test');
     root.classList.toggle('mode-end', v.kind !== 'stage' || v.step === 'done');
