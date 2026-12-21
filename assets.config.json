@@ -167,6 +167,9 @@
       "required": true,
       "default": "polo",
       "defaultColor": "rosa",
+      "parts": {
+        "manga": 91
+      },
       "when": {
         "cabello-largo": {
           "cabello": "largo"
