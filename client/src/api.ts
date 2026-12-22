@@ -1,4 +1,3 @@
-import { trace } from './diag';
 import type { AvatarState, Progress, Session, TestData } from './types';
 
 declare global {
@@ -130,14 +129,11 @@ export class Saver {
       this.pending = {};
       if (!failures) this.onStatus('saving');
       try {
-        trace('save start');
         const s = await this.put(this.sending);
-        trace('save ok');
         this.sending = {};
         failures = 0;
         this.onSaved(s);
       } catch (err) {
-        trace(`save failed ${String(err)}`);
         this.pending = merge(this.sending, this.pending);
         this.sending = {};
         this.onStatus('error');

@@ -1,6 +1,5 @@
 import './style.css';
 import { avatarPngUrl, fetchSession, fetchTest, load, Saver, userIdFromUrl, type SaveStatus } from './api';
-import { startDiag, trace } from './diag';
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage, preload } from './renderer';
 import { categoryIcon, icon, STAGE_ICONS } from './icons';
@@ -85,8 +84,6 @@ async function boot(root: HTMLElement) {
     showMessage(root, 'No encontramos tu usuario', 'Entra desde la plataforma de tu diagnóstico para crear tu avatar.');
     return;
   }
-
-  startDiag(userId, import.meta.env.BASE_URL);
 
   let manifest: Manifest;
   let testData: TestData;
@@ -573,7 +570,6 @@ async function boot(root: HTMLElement) {
     clearTimeout(advanceTimer);
     view = v;
     if (v.kind !== 'stage' || v.step !== 'avatar') avatar.focus(null);
-    trace(`go ${v.kind === 'stage' ? `${v.stage} ${v.step} ${v.q}` : v.kind}`);
     root.classList.toggle('mode-test', v.kind === 'stage' && v.step === 'test');
     root.classList.toggle('mode-end', v.kind !== 'stage' || v.step === 'done');
     actions.hidden = false;
