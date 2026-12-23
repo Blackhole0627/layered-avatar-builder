@@ -60,6 +60,7 @@
     "blanco": "#f2f4f6",
     "beige": "#b0a68f",
     "castano": "#6f3a28",
+    "cafe": "#4a3833",
     "rubio": "#b89a66",
     "rosa": "#d2609a",
     "rojo": "#a9303d",
@@ -83,6 +84,11 @@
       "colorFrom": "piel",
       "parts": {
         "brazo": 90
+      },
+      "when": {
+        "tacones": {
+          "calzado": "tacones"
+        }
       }
     },
     {
@@ -196,7 +202,18 @@
       "z": 20,
       "stage": 3,
       "required": true,
-      "defaultColor": "mostaza"
+      "defaultColor": "mostaza",
+      "default": "flats",
+      "parts": {
+        "base": 8
+      }
+    },
+    {
+      "id": "accesorio",
+      "label": "Accesorios",
+      "z": 58,
+      "stage": 3,
+      "required": false
     }
   ]
 }

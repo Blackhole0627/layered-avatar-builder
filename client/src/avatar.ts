@@ -26,7 +26,10 @@ export function resolveLayers(manifest: Manifest, state: AvatarState, maxStage: 
     .filter((cat) => cat.kind === 'layer' && cat.stage <= maxStage)
     .map((cat) => ({ cat, option: cat.options.find((o) => o.id === state[cat.id]?.option) }));
   const hidden = new Set(chosen.flatMap(({ option }) => option?.hides ?? []));
-  const applies = (rule: Record<string, string>) => Object.entries(rule).every(([cat, option]) => state[cat]?.option === option);
+  // a swap only counts once the stage of the other category is shown (no tiptoe body before shoes are drawn)
+  const shown = new Set(chosen.map(({ cat }) => cat.id));
+  const applies = (rule: Record<string, string>) =>
+    Object.entries(rule).every(([cat, option]) => shown.has(cat) && state[cat]?.option === option);
   return chosen
     .flatMap(({ cat, option }) => (option && !hidden.has(cat.id) ? variantFor(option, colorFor(cat, state)).layers : []))
     .filter((l) => (!l.when || applies(l.when)) && !(l.unless && applies(l.unless)))
