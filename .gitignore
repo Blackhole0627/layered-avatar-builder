@@ -13,3 +13,6 @@ client/public/assets/test/
 # test content (questions and scoring) and runtime data stay private
 content/test.json
 data/
+
+# animations and music from the client
+client/public/recreo/

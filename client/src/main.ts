@@ -3,6 +3,7 @@ import { avatarPngUrl, fetchSession, fetchTest, load, Saver, userIdFromUrl, type
 import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage, preload } from './renderer';
 import { categoryIcon, icon, STAGE_ICONS } from './icons';
+import { createTransition } from './transition';
 import type { AvatarState, Category, Manifest, Option, Personality, Progress, Question, Session, StageProgress, TestData, Variant } from './types';
 
 const asset = (src: string) => import.meta.env.BASE_URL + src;
@@ -85,6 +86,10 @@ async function boot(root: HTMLElement) {
     return;
   }
 
+  // enter animation while the data loads; skipped if it is not ready soon (slow connection)
+  const transition = createTransition(import.meta.env.BASE_URL);
+  void transition.whenReady(2500).then((ok) => (ok ? transition.play('enter') : undefined));
+
   let manifest: Manifest;
   let testData: TestData;
   let session: Session;
@@ -125,7 +130,25 @@ async function boot(root: HTMLElement) {
   logo.setAttribute('aria-label', 'Recreo');
   const status = el('span', 'save-status');
   status.setAttribute('aria-live', 'polite');
-  brandRow.append(logo, status);
+  // music of the enter / exit animation, optional; shown only when the animation is available
+  const soundBtn = button('sound-toggle');
+  soundBtn.hidden = true;
+  const showSound = () => {
+    soundBtn.replaceChildren(iconSpan(icon(transition.sound ? 'soundOn' : 'soundOff')));
+    soundBtn.setAttribute('aria-pressed', String(transition.sound));
+    soundBtn.setAttribute('aria-label', transition.sound ? 'Música activada' : 'Música desactivada');
+  };
+  soundBtn.addEventListener('click', () => {
+    transition.setSound(!transition.sound);
+    showSound();
+  });
+  transition.onReady(() => {
+    showSound();
+    soundBtn.hidden = false;
+  });
+  const brandActions = el('div', 'brand-actions');
+  brandActions.append(status, soundBtn);
+  brandRow.append(logo, brandActions);
 
   const stepper = el('ol', 'stepper');
   stepper.setAttribute('aria-label', 'Etapas');
@@ -640,6 +663,7 @@ async function boot(root: HTMLElement) {
   }
 
   async function finishStage(stage: number) {
+    clearTimeout(advanceTimer); // a tap on the button right after an answer must not finish the stage twice
     const from = view;
     progress[stage] = { step: 'done', q: 0 };
     saver.queue({ progress: { [stage]: progress[stage] } }, 0);
@@ -657,6 +681,8 @@ async function boot(root: HTMLElement) {
     next.disabled = true;
     setNext(stage === lastStage ? 'Calculando…' : 'Guardando…', false);
     const saved = await saver.flush();
+    // back to the host survey: exit animation only after everything is saved, buttons stay locked meanwhile
+    if (saved && view === from) await transition.play('exit');
     panel.inert = false;
     back.disabled = false;
     if (view !== from) return;

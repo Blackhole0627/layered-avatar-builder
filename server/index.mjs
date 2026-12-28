@@ -154,6 +154,8 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 function baseHeaders() {
@@ -209,9 +211,19 @@ async function serveStatic(req, res, pathname) {
   const ext = extname(file).toLowerCase();
   const cache = pathname.startsWith('/assets/') && /-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(pathname)
     ? 'public, max-age=31536000, immutable'
-    : ext === '.json' ? 'no-cache' : 'public, max-age=86400';
+    : ext === '.json' || ext === '.html' ? 'no-cache' : 'public, max-age=86400';
   const body = await readFile(file);
-  send(res, 200, req.method === 'HEAD' ? '' : body, { 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': cache });
+  const headers = { 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': cache, 'Accept-Ranges': 'bytes' };
+  // Safari only plays audio from servers that answer byte ranges
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (range && (range[1] || range[2])) {
+    const size = body.length;
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
+    return send(res, 206, req.method === 'HEAD' ? '' : body.subarray(start, end + 1), { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}` });
+  }
+  send(res, 200, req.method === 'HEAD' ? '' : body, headers);
 }
 
 // ---------- routes ----------
