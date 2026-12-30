@@ -1,6 +1,6 @@
 import './style.css';
 import { avatarPngUrl, fetchSession, fetchTest, load, Saver, userIdFromUrl, type SaveStatus } from './api';
-import { colorFor, defaultState, resolveLayers, variantFor } from './avatar';
+import { colorFor, defaultState, fixUnavailable, isAvailable, resolveLayers, variantFor } from './avatar';
 import { AvatarCanvas, drawThumb, loadImage, preload } from './renderer';
 import { categoryIcon, icon, STAGE_ICONS } from './icons';
 import { createTransition } from './transition';
@@ -71,6 +71,7 @@ function restoreAvatar(manifest: Manifest, saved: AvatarState): AvatarState {
     if (s.option === null ? !cat.required : cat.options.some((o) => o.id === s.option)) state[cat.id].option = s.option;
     if (cat.colors.some((c) => c.id === s.color)) state[cat.id].color = s.color;
   }
+  fixUnavailable(manifest, state);
   return state;
 }
 
@@ -213,6 +214,7 @@ async function boot(root: HTMLElement) {
   const saveAvatar = () => saver.queue({ avatar: state });
   /** A user change: redraw with a small bounce of the character. */
   const changed = (stage: number) => {
+    fixUnavailable(manifest, state);
     refresh(stage);
     replay(scene, 'bump');
     saveAvatar();
@@ -351,9 +353,15 @@ async function boot(root: HTMLElement) {
     const thumbs: Array<[HTMLCanvasElement, Option]> = [];
     const drawThumbs = () => {
       const color = colorFor(cat, state);
+      // faint pieces are shown on the face itself
+      const base = (cat.thumbBase ?? []).flatMap((id) => {
+        const c = manifest.categories.find((x) => x.id === id);
+        const o = c?.options.find((x) => x.id === state[id]?.option);
+        return c && o ? variantFor(o, colorFor(c, state)).layers.filter((l) => !l.when && !l.slot).map((l) => asset(l.src)) : [];
+      });
       for (const [thumb, o] of thumbs) {
         const v = variantFor(o, color);
-        void drawThumb(thumb, pieceLayers(v), v.bbox);
+        void drawThumb(thumb, [...base, ...pieceLayers(v)], base.length ? (cat.thumbBox ?? cat.zoom ?? v.bbox) : v.bbox);
       }
     };
 
@@ -385,7 +393,7 @@ async function boot(root: HTMLElement) {
       buttons.push(b);
     }
 
-    cat.options.forEach((o, i) => {
+    cat.options.filter((o) => isAvailable(o, state)).forEach((o, i) => {
       const thumb = el('canvas', 'thumb');
       thumb.setAttribute('aria-hidden', 'true');
       const b = button('option', thumb);

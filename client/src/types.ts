@@ -8,10 +8,10 @@ export interface Box {
 export interface LayerRef {
   src: string;
   z: number;
-  /** Drawn only while these categories have these options (category id -> option id). */
+  /** Part of the piece this picture is for (e.g. the sleeve); without it, the main picture. */
+  slot?: string;
+  /** Used only while these categories have these options (category id -> option id); per slot the most specific match wins. */
   when?: Record<string, string>;
-  /** Not drawn while these categories have these options. */
-  unless?: Record<string, string>;
 }
 
 export interface Variant {
@@ -25,6 +25,8 @@ export interface Option {
   label: string;
   /** Categories this piece covers completely, e.g. a dress replaces the top. */
   hides?: string[];
+  /** Not offered while any of these rules holds (no picture for that body yet). */
+  unavailable?: Array<Record<string, string>>;
   variants: Variant[];
 }
 
@@ -47,6 +49,10 @@ export interface Category {
   defaultColor?: string;
   /** Part of the artwork shown while this category is being edited (e.g. the face). Without it, the whole body. */
   zoom?: Box;
+  /** Option cards are drawn over the current picture of these categories, cropped to the zoom box (faint pieces like wrinkles). */
+  thumbBase?: string[];
+  /** Part of the artwork shown in those cards (defaults to the zoom box). */
+  thumbBox?: Box;
   required: boolean;
   options: Option[];
   colors: ColorDef[];

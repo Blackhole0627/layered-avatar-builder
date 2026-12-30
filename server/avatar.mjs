@@ -32,20 +32,37 @@ export function resolveLayers(manifest, avatar) {
       color: cat.colors.some((c) => c.id === saved?.color) ? saved.color : def.color,
     };
   }
+  const applies = (rule) => Object.entries(rule).every(([cat, option]) => state[cat]?.option === option);
+  const available = (o) => !o.unavailable?.some(applies);
+  // a piece that does not exist for the chosen body falls back to the default one
+  for (const cat of manifest.categories) {
+    const o = cat.options.find((x) => x.id === state[cat.id].option);
+    if (o && !available(o)) {
+      const next = cat.options.find((x) => x.id === cat.defaultOption && available(x)) ?? cat.options.find(available);
+      state[cat.id].option = cat.required ? (next?.id ?? null) : null;
+    }
+  }
   const chosen = manifest.categories
     .filter((cat) => cat.kind === 'layer')
     .map((cat) => ({ cat, option: cat.options.find((o) => o.id === state[cat.id].option) }));
   const hidden = new Set(chosen.flatMap(({ option }) => option?.hides ?? []));
-  const applies = (rule) => Object.entries(rule).every(([cat, option]) => state[cat]?.option === option);
+  // per slot (main picture, sleeve...) the picture whose conditions all hold, the most specific one
+  const pick = (layers) => {
+    const best = new Map();
+    const size = (l) => (l?.when ? Object.keys(l.when).length : 0);
+    for (const l of layers) {
+      if (l.when && !applies(l.when)) continue;
+      const cur = best.get(l.slot ?? '');
+      if (!cur || size(l) > size(cur)) best.set(l.slot ?? '', l);
+    }
+    return [...best.values()];
+  };
   const layersOf = ({ cat, option }) => {
     if (!option || hidden.has(cat.id)) return [];
     const color = cat.colorFrom ? state[cat.colorFrom]?.color : state[cat.id].color;
-    return (option.variants.find((v) => v.color === color) ?? option.variants[0]).layers;
+    return pick((option.variants.find((v) => v.color === color) ?? option.variants[0]).layers);
   };
-  return chosen
-    .flatMap(layersOf)
-    .filter((l) => (!l.when || applies(l.when)) && !(l.unless && applies(l.unless)))
-    .sort((a, b) => a.z - b.z);
+  return chosen.flatMap(layersOf).sort((a, b) => a.z - b.z);
 }
 
 const OUT_WIDTH = 800;

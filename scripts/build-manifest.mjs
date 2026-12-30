@@ -3,7 +3,12 @@
 //   categoria_pieza_color.png        e.g. cabello_largo_negro.png
 //   categoria_pieza.png              piece without color variants, e.g. fondo_playa.png
 //   categoria_pieza_color__parte.png extra part with its own depth, e.g. cabello_largo_negro__atras.png
-// A part listed in the category's "when" replaces the main layer while another category has a given option.
+// A name listed in the category's "when" is a condition: that picture replaces the main layer (or the part
+// before it, e.g. top_hoodie_rojo__manga__robusto) while another category has a given option.
+// Conditions combine (top_blusa_rosa__cabello-largo__robusto); the picture whose conditions all hold and are
+// the most specific wins. "needs" lists conditions an option must have a picture for, otherwise it is not
+// offered while that condition holds (no sweater for the robust body yet).
+// "order" sets the order of the options (by id), the rest follow by name.
 // "zoom" is the part of the canvas shown while the category is being edited (the face), without it the whole body.
 // "hides" lists the categories a piece covers completely (a dress replaces the top).
 // For categories with "colorFrom" (e.g. cuerpo uses piel) the color token is the color id of that group (tono1, tono2...).
@@ -34,7 +39,7 @@ const pieces = new Map(); // categoryId -> Map(pieceId -> Map(colorKey -> {layer
 
 for (const file of files) {
   const base = file.slice(0, -4).toLowerCase();
-  const [main, part] = base.split('__');
+  const [main, ...extra] = base.split('__');
   const [catId, pieceId, color = null, ...rest] = main.split('_');
   const cat = catById.get(catId);
   if (!cat || cat.kind === 'color' || !pieceId || rest.length) {
@@ -54,9 +59,12 @@ for (const file of files) {
     if (!group?.colors[color]) warnings.push(`${file}: color "${color}" is not in group ${cat.colorFrom}`);
   }
 
-  const when = part ? cat.when?.[part] : undefined;
-  const z = when ? cat.z : part ? (cat.parts?.[part] ?? cat.z - 1) : cat.z;
-  if (part && !when && cat.parts?.[part] === undefined) warnings.push(`${file}: part "${part}" has no depth in config, using ${z}`);
+  const conds = extra.filter((t) => cat.when?.[t]);
+  const part = extra.find((t) => !cat.when?.[t]);
+  if (extra.length - conds.length > 1) warnings.push(`${file}: more than one part name`);
+  const when = conds.length ? Object.assign({}, ...conds.map((t) => cat.when[t])) : undefined;
+  const z = part ? (cat.parts?.[part] ?? cat.z - 1) : cat.z;
+  if (part && cat.parts?.[part] === undefined) warnings.push(`${file}: part "${part}" has no depth in config, using ${z}`);
 
   // the browser and the server render use a much lighter WebP copy; the PNG stays as the source
   const webp = `${file.slice(0, -4)}.webp`;
@@ -73,7 +81,7 @@ for (const file of files) {
   const variant = byColor.get(key) ?? { color, layers: [], bbox: null };
   // the version makes browsers and the saved renders pick up a picture that changed under the same name
   const version = createHash('sha1').update(await readFile(webpPath)).digest('hex').slice(0, 8);
-  variant.layers.push({ src: `${posix.join('assets/layers', webp)}?v=${version}`, z, when });
+  variant.layers.push({ src: `${posix.join('assets/layers', webp)}?v=${version}`, z, slot: part, when, conds });
 
   if (!when) {
     try {
@@ -126,18 +134,26 @@ for (const cat of config.categories) {
     warnings.push(`category "${cat.id}" has no PNG files`);
     continue;
   }
-  const options = [...byPiece.entries()].map(([id, byColor]) => {
+  const rank = (id) => (cat.order?.includes(id) ? cat.order.indexOf(id) : Infinity);
+  const entries = [...byPiece.entries()].sort(([a], [b]) => rank(a) - rank(b) || naturalSort(a, b));
+  const options = entries.map(([id, byColor]) => {
     const variants = [...byColor.values()].sort((a, b) => naturalSort(a.color ?? '', b.color ?? ''));
+    const has = new Set(variants.flatMap((v) => v.layers.flatMap((l) => l.conds)));
+    const missing = (cat.needs ?? []).filter((t) => !has.has(t));
     for (const v of variants) {
-      const swap = v.layers.find((l) => l.when);
-      if (swap) for (const l of v.layers) if (!l.src.includes('__')) l.unless = swap.when;
+      for (const l of v.layers) {
+        delete l.conds;
+        if (!l.slot) delete l.slot;
+        if (!l.when) delete l.when;
+      }
       v.layers.sort((a, b) => a.z - b.z);
       if (!v.bbox) {
         warnings.push(`${cat.id}_${id}_${v.color}: only extra parts, no main layer`);
         v.bbox = { x: 0, y: 0, w: canvas.width, h: canvas.height };
       }
     }
-    return { id, label: pretty(id), hides: cat.hides?.[id], variants };
+    const unavailable = missing.length ? missing.map((t) => cat.when[t]) : undefined;
+    return { id, label: pretty(id), hides: cat.hides?.[id], unavailable, variants };
   });
 
   const ownColors = cat.colorFrom
@@ -150,6 +166,8 @@ for (const cat of config.categories) {
     id: cat.id,
     label: cat.label,
     zoom: cat.zoom,
+    thumbBase: cat.thumbBase,
+    thumbBox: cat.thumbBox,
     stage: cat.stage,
     kind: 'layer',
     colorFrom: cat.colorFrom,

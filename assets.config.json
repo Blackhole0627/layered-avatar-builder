@@ -26,41 +26,18 @@
           "label": "Tono 5"
         }
       }
-    },
-    "ojos": {
-      "label": "Color de ojos",
-      "colors": {
-        "verde": {
-          "hex": "#6f7444",
-          "label": "Verde"
-        },
-        "azul": {
-          "hex": "#4b5c78",
-          "label": "Azul"
-        }
-      }
-    },
-    "cejas": {
-      "label": "Color de cejas",
-      "colors": {
-        "gris": {
-          "hex": "#77716a",
-          "label": "Gris"
-        },
-        "oscuro": {
-          "hex": "#3d2a30",
-          "label": "Oscuro"
-        }
-      }
     }
   },
   "swatches": {
     "negro": "#262626",
+    "canoso": "#b8b0a6",
     "gris": "#a3a3a3",
     "blanco": "#f2f4f6",
     "beige": "#b0a68f",
-    "castano": "#6f3a28",
+    "castano": "#5a4030",
+    "rojizo": "#8a4a30",
     "cafe": "#4a3833",
+    "marron": "#6b4428",
     "rubio": "#b89a66",
     "rosa": "#d2609a",
     "rojo": "#a9303d",
@@ -71,7 +48,13 @@
     "petroleo": "#3d6a72",
     "verde": "#3f6148",
     "olivo": "#6f7440",
-    "mostaza": "#c8932f"
+    "mostaza": "#c8932f",
+    "chocolate": "#5a2a24",
+    "coral": "#d0604f",
+    "ciruela": "#8e3a56",
+    "rosado": "#c46a78",
+    "cereza": "#9e2630",
+    "malva": "#9c6464"
   },
   "categories": [
     {
@@ -80,7 +63,6 @@
       "z": 10,
       "stage": 1,
       "required": true,
-      "fixed": true,
       "colorFrom": "piel",
       "parts": {
         "brazo": 90
@@ -89,33 +71,8 @@
         "tacones": {
           "calzado": "tacones"
         }
-      }
-    },
-    {
-      "id": "boca",
-      "label": "Boca",
-      "z": 54,
-      "stage": 1,
-      "required": true,
-      "fixed": true
-    },
-    {
-      "id": "mirada",
-      "label": "Ojos",
-      "z": 55,
-      "stage": 1,
-      "required": true,
-      "fixed": true,
-      "colorFrom": "ojos"
-    },
-    {
-      "id": "ceja",
-      "label": "Cejas",
-      "z": 56,
-      "stage": 1,
-      "required": true,
-      "fixed": true,
-      "colorFrom": "cejas"
+      },
+      "default": "mediano"
     },
     {
       "id": "piel",
@@ -135,22 +92,46 @@
       "colorFrom": "piel"
     },
     {
-      "id": "ojos",
+      "id": "mirada",
       "label": "Ojos",
       "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
-      "title": "Elige tu color de ojos",
-      "kind": "color",
-      "colorGroup": "ojos",
-      "stage": 1
+      "z": 55,
+      "stage": 1,
+      "required": true,
+      "default": "1",
+      "defaultColor": "marron"
     },
     {
-      "id": "cejas",
+      "id": "ceja",
       "label": "Cejas",
       "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
-      "title": "Elige el color de tus cejas",
-      "kind": "color",
-      "colorGroup": "cejas",
-      "stage": 1
+      "z": 56,
+      "stage": 1,
+      "required": true,
+      "default": "1",
+      "defaultColor": "castano"
+    },
+    {
+      "id": "boca",
+      "label": "Boca",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
+      "z": 54,
+      "stage": 1,
+      "required": true,
+      "default": "1",
+      "defaultColor": "coral"
+    },
+    {
+      "id": "arrugas",
+      "label": "Arrugas",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
+      "z": 52,
+      "stage": 1,
+      "required": false,
+      "thumbBase": [
+        "cuerpo"
+      ],
+      "thumbBox": { "x": 425, "y": 190, "w": 320, "h": 320 }
     },
     {
       "id": "cabello",
@@ -160,10 +141,18 @@
       "stage": 2,
       "required": true,
       "default": "corto",
-      "defaultColor": "gris",
+      "defaultColor": "castano",
       "parts": {
         "fondo": 5
-      }
+      },
+      "order": [
+        "corto",
+        "mediano",
+        "largo",
+        "mediacola",
+        "cola",
+        "chongo"
+      ]
     },
     {
       "id": "top",
@@ -179,8 +168,23 @@
       "when": {
         "cabello-largo": {
           "cabello": "largo"
+        },
+        "robusto": {
+          "cuerpo": "robusto"
         }
-      }
+      },
+      "needs": [
+        "robusto"
+      ],
+      "order": [
+        "playera",
+        "polo",
+        "blusa",
+        "camisa",
+        "mangalarga",
+        "sweater",
+        "hoodie"
+      ]
     },
     {
       "id": "bottom",
@@ -194,7 +198,23 @@
         "vestido": [
           "top"
         ]
-      }
+      },
+      "when": {
+        "robusto": {
+          "cuerpo": "robusto"
+        }
+      },
+      "needs": [
+        "robusto"
+      ],
+      "order": [
+        "jeans",
+        "pantalon",
+        "falda",
+        "minifalda",
+        "shorts",
+        "vestido"
+      ]
     },
     {
       "id": "calzado",
@@ -206,11 +226,72 @@
       "default": "flats",
       "parts": {
         "base": 8
+      },
+      "order": [
+        "flats",
+        "tenis",
+        "sandalias",
+        "tacones"
+      ]
+    },
+    {
+      "id": "lentes",
+      "label": "Lentes",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
+      "z": 57,
+      "stage": 3,
+      "required": false,
+      "order": [
+        "armazon1",
+        "armazon2",
+        "armazon3",
+        "lectura",
+        "sol1",
+        "sol2",
+        "sol3"
+      ]
+    },
+    {
+      "id": "sombrero",
+      "label": "Sombrero",
+      "zoom": { "x": 105, "y": 0, "w": 960, "h": 960 },
+      "z": 65,
+      "stage": 3,
+      "required": false,
+      "parts": {
+        "atras": 4
       }
     },
     {
+      "id": "aretes",
+      "label": "Aretes",
+      "zoom": { "x": 345, "y": 90, "w": 480, "h": 480 },
+      "z": 57,
+      "stage": 3,
+      "required": false
+    },
+    {
+      "id": "collar",
+      "label": "Collar",
+      "z": 45,
+      "stage": 3,
+      "required": false,
+      "when": {
+        "robusto": {
+          "cuerpo": "robusto"
+        }
+      }
+    },
+    {
+      "id": "pulsera",
+      "label": "Pulsera",
+      "z": 92,
+      "stage": 3,
+      "required": false
+    },
+    {
       "id": "accesorio",
-      "label": "Accesorios",
+      "label": "Bufanda",
       "z": 58,
       "stage": 3,
       "required": false
